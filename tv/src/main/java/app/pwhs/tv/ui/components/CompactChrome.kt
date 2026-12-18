@@ -43,14 +43,14 @@ fun CompactPageHeader(
             onClick = { (context as? Activity)?.finish() },
             modifier = Modifier.height(30.dp),
             shape = RoundedCornerShape(15.dp),
-            backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "退出",
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }

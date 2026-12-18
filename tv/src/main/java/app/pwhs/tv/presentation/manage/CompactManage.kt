@@ -5,6 +5,8 @@ import android.os.StatFs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -81,9 +83,20 @@ internal fun CompactManagePane(
     onUninstall: (InstalledApp) -> Unit,
     onExtract: (InstalledApp) -> Unit,
     onAppSettings: (InstalledApp) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val firstPackage = uiState.filteredApps.firstOrNull()?.packageName
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    val rootInteraction = remember { MutableInteractionSource() }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(
+                interactionSource = rootInteraction,
+                indication = null,
+                onClick = onDismiss,
+            )
+    ) {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp)) {
             CompactPageHeader(title = stringResource(R.string.tv_nav_manage))
             Spacer(Modifier.height(2.dp))
@@ -139,7 +152,10 @@ internal fun CompactManagePane(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.hasFocus && selected != null) onDismiss() },
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -341,7 +357,8 @@ private fun CompactDetailSheet(
         modifier = Modifier
             .fillMaxWidth()
             .clip(sheetShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), sheetShape)
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

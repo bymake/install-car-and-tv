@@ -95,6 +95,7 @@ fun ManageScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val actionResult by viewModel.actionResult.collectAsState()
+    val compact = LocalTvCompactLayout.current
     var focusedApp by remember { mutableStateOf<InstalledApp?>(null) }
     var confirm by remember { mutableStateOf<ConfirmAction?>(null) }
     val context = LocalContext.current
@@ -114,10 +115,16 @@ fun ManageScreen(
         viewModel.refresh()
     }
 
-    LaunchedEffect(uiState.filteredApps, uiState.isLoading) {
+    LaunchedEffect(uiState.filteredApps, uiState.isLoading, compact) {
         if (uiState.isLoading) return@LaunchedEffect
         val current = focusedApp
         val fresh = uiState.filteredApps.firstOrNull { it.packageName == current?.packageName }
+        if (compact) {
+            // Portrait: detail sheet stays hidden until a row is tapped; only keep an already
+            // open selection in sync with refreshed app data (or clear it if the app vanished).
+            focusedApp = fresh
+            return@LaunchedEffect
+        }
         when {
             // Selection still visible: adopt the refreshed instance so the detail pane (and the
             // Enable/Disable label) tracks state a privileged op just changed.
@@ -152,7 +159,6 @@ fun ManageScreen(
     }
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    val compact = LocalTvCompactLayout.current
 
     val listPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Column(
@@ -476,6 +482,7 @@ fun ManageScreen(
                     )
                 }
             },
+            onDismiss = { focusedApp = null },
         )
     } else {
         Row(modifier = Modifier.fillMaxSize()) {
