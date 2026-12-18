@@ -1,7 +1,16 @@
 package app.pwhs.tv.presentation.advanced
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,23 +45,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.pwhs.tv.advanced.AdvancedApi
 import app.pwhs.tv.advanced.AdvancedKeepAliveService
 import app.pwhs.tv.advanced.AdvancedPrefs
 import app.pwhs.tv.ui.components.CompactPageHeader
-import app.pwhs.tv.ui.components.TouchButton
-import app.pwhs.tv.ui.components.TouchChip
-import app.pwhs.tv.ui.components.TouchSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -178,10 +194,10 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         Spacer(Modifier.height(6.dp))
                         CompactField("密码", password, { password = it }, "密码", password = true)
                         Spacer(Modifier.height(8.dp))
-                        TouchButton(
+                        AdvButton(
                             text = if (busy) "登录中…" else "登录",
                             onClick = {
-                                if (busy) return@TouchButton
+                                if (busy) return@AdvButton
                                 scope.launch {
                                     busy = true
                                     message = "登录中…"
@@ -204,7 +220,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                         message = "登录失败：${err.message}"
                                     } else {
                                         loggedIn = true
-                                        message = "登录成功"
+                                        message = ""
                                     }
                                 }
                             },
@@ -212,6 +228,15 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                             compact = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        if (message.isNotBlank()) {
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                                color = if (message.contains("失败") || message.contains("无法") || message.contains("错误"))
+                                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             } else {
@@ -224,7 +249,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         )
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TouchButton(
+                            AdvButton(
                                 text = "刷新",
                                 onClick = { refreshStatus() },
                                 enabled = !busy,
@@ -233,7 +258,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                 primary = false,
                                 modifier = Modifier.weight(1f),
                             )
-                            TouchButton(
+                            AdvButton(
                                 text = "退出登录",
                                 onClick = {
                                     AdvancedPrefs.clearSession(context)
@@ -250,23 +275,24 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                 }
             }
 
+            if (loggedIn) {
             item { SectionTitle("方向盘 · 功能 6") }
             item {
                 SectionCard("媒体键与快捷键") {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TouchButton("上一首", {
+                        AdvButton("上一首", {
                             runAction("上一首") { api().wheelMedia("previous").optString("ok") }
                         }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                        TouchButton("下一首", {
+                        AdvButton("下一首", {
                             runAction("下一首") { api().wheelMedia("next").optString("ok") }
                         }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TouchButton("188 微信键", {
+                        AdvButton("188 微信键", {
                             runAction("188") { api().wheelShortcut(188).optString("ok") }
                         }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                        TouchButton("189 自定义键", {
+                        AdvButton("189 自定义键", {
                             runAction("189") { api().wheelShortcut(189).optString("ok") }
                         }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                     }
@@ -286,17 +312,17 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TouchChip("座椅加热", customTarget == "seat_heat", {
+                        AdvChip("座椅加热", customTarget == "seat_heat", {
                             customTarget = "seat_heat"
                             persistWheel()
                         })
-                        TouchChip("旋转按钮", customTarget == "rotate", {
+                        AdvChip("旋转按钮", customTarget == "rotate", {
                             customTarget = "rotate"
                             persistWheel()
                         })
                     }
                     Spacer(Modifier.height(6.dp))
-                    TouchButton("保存方向盘配置", {
+                    AdvButton("保存方向盘配置", {
                         runAction("保存方向盘配置") {
                             val body = JSONObject()
                                 .put("media_takeover", mediaTakeover)
@@ -339,14 +365,14 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         listOf(0, 10, 15, 20, 30, 45, 60).forEach { sec ->
-                            TouchChip("${sec}s", holdSeconds == sec, {
+                            AdvChip("${sec}s", holdSeconds == sec, {
                                 holdSeconds = sec
                                 AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
                             })
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    TouchButton("保存座舱配置", {
+                    AdvButton("保存座舱配置", {
                         runAction("保存座舱配置") {
                             val body = JSONObject()
                                 .put("open_window_close_ac", openWindowCloseAc)
@@ -378,7 +404,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                             keyboardType = KeyboardType.Decimal,
                             modifier = Modifier.weight(1f),
                         )
-                        TouchButton("上报", {
+                        AdvButton("上报", {
                             val v = tempReportText.trim().toFloatOrNull()
                             if (v == null) {
                                 message = "请输入数字温度"
@@ -403,7 +429,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                             keyboardType = KeyboardType.Decimal,
                             modifier = Modifier.weight(1f),
                         )
-                        TouchButton("保存联动", {
+                        AdvButton("保存联动", {
                             val t = tempThresholdText.trim().toFloatOrNull()
                             if (t == null) {
                                 message = "阈值必须是数字"
@@ -426,12 +452,12 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         (1..3).forEach { lv ->
-                            TouchChip("${lv}档", engineHeatLevel == lv, { engineHeatLevel = lv })
+                            AdvChip("${lv}档", engineHeatLevel == lv, { engineHeatLevel = lv })
                         }
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TouchButton("保存座椅配置", {
+                        AdvButton("保存座椅配置", {
                             runAction("保存座椅配置") {
                                 val body = JSONObject()
                                     .put("engine_heat_enabled", engineHeatEnabled)
@@ -444,7 +470,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                 "座椅配置已保存"
                             }
                         }, enabled = loggedIn && !busy, compact = true, modifier = Modifier.weight(1f))
-                        TouchButton("手动档位循环", {
+                        AdvButton("手动档位循环", {
                             runAction("手动档位循环") {
                                 api().seatHeatCycle(false)
                                 "已触发座椅加热档位循环"
@@ -482,9 +508,11 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                     Text(
                         message,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                        color = if (message.contains("失败")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        color = if (message.contains("失败") || message.contains("无法") || message.contains("错误"))
+                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     )
                 }
+            }
             }
         }
     }
@@ -511,7 +539,7 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-            .padding(10.dp),
+            .padding(8.dp),
     ) {
         Text(
             title,
@@ -528,7 +556,7 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -537,7 +565,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        TouchSwitch(checked = checked, onCheckedChange = onChange)
+        AdvSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -591,5 +619,167 @@ private fun CompactField(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+/** 高级页专用小号按钮：与正文同高，按压时带 3D 倾斜 + 缩放回弹。 */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun AdvButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    compact: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 800f),
+        label = "advBtnScale",
+    )
+    val tilt by animateFloatAsState(
+        targetValue = if (pressed) 9f else 0f,
+        animationSpec = tween(120),
+        label = "advBtnTilt",
+    )
+    val bg = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+        primary -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+    }
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        primary -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier = modifier
+            .heightIn(min = 26.dp)
+            .defaultMinSize(minWidth = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                rotationX = tilt
+                cameraDistance = 12f * density
+            }
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, lineHeight = 14.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 高级页专用小号标签，与小号按钮同高。 */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun AdvChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 22.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 3D 滑动开关：轨道颜色渐变、滑块弹簧位移并绕 Y 轴翻转，尺寸与正文相当。 */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun AdvSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(240),
+        label = "advSwitchTrack",
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(240),
+        label = "advSwitchThumb",
+    )
+    val offset by animateDpAsState(
+        targetValue = if (checked) 15.dp else 2.dp,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "advSwitchOffset",
+    )
+    val spin by animateFloatAsState(
+        targetValue = if (checked) 360f else 0f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "advSwitchSpin",
+    )
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .width(30.dp)
+            .height(17.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(trackColor)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
+            .clickable(interactionSource = interaction, indication = null) {
+                onCheckedChange(!checked)
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = offset, y = 1.dp)
+                .size(13.dp)
+                .graphicsLayer {
+                    rotationY = spin
+                    shadowElevation = 4f
+                    shape = CircleShape
+                    clip = false
+                }
+                .background(thumbColor, CircleShape),
+        )
     }
 }
