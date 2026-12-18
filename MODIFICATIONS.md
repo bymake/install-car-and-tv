@@ -7,6 +7,16 @@ This repository is a modified version of
 
 ## Changes since v1.14.0 / 本次修改内容
 
+- **1.14.1**
+  - Advanced page: unified Apple-style button/switch visuals, equal-width controls, compact 46dp header with
+    page exit action, hidden detail panels until selection in manage page.
+  - Added built-in cartools module: own `cartools` SharedPreferences, local media key dispatch (AudioManager),
+    local 188/189 key injection with debounce, and local device status reporting.
+  - Added cloud WebAPI (`webapi/`): authentication, feature permissions, cloud configuration for features
+    6/7/9, outside-temperature link, app version check/update download; control endpoints return action
+    descriptors executed locally by the APK (no ADB on server).
+  - Added server-side login switch (`login_required` / `/api/auth/policy`): when off, the advanced page skips
+    login UI and opens directly into the feature area.
 - TV app (`:tv` module): adaptive multi-resolution UI — keeps the original 10-foot side-rail layout when
   window width >= 720dp, and switches to a compact layout (bottom navigation pill, stacked panels,
   fluid widths) for portrait / narrow screens.

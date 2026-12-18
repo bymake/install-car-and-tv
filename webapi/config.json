@@ -13,10 +13,10 @@
   },
   "app_version": {
     "packageName": "app.pwhs.universalinstaller",
-    "versionName": "1.14.0",
-    "versionCode": 2028,
-    "file": "../build/auto-v1.14.0-adaptive.apk",
-    "changelog": "当前版本",
+    "versionName": "1.14.1",
+    "versionCode": 2029,
+    "file": "../build/auto-v1.14.1-adaptive.apk",
+    "changelog": "1.14.1：新增云端登录开关；内置 cartools 本地配置与执行；高级页按钮/开关统一样式",
     "publishedAt": "2026-12-18"
   },
   "users": [

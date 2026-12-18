@@ -33,7 +33,7 @@ App 的「高级」页通过该服务登录、拉取状态并下发参数；服�
 ### 2. 获取代码
 
 ```bash
-git clone -b feat/zh-adaptive-1.14.0 https://github.com/bymake/universal-installer-tv.git
+git clone -b main https://github.com/bymake/universal-installer-tv.git
 cd universal-installer-tv/webapi
 ```
 
@@ -54,9 +54,9 @@ cd universal-installer-tv/webapi
   "seat_heat_link": { "enabled": true, "threshold_c": 10.0 },
   "app_version": {
     "packageName": "app.pwhs.universalinstaller",
-    "versionName": "1.14.0",
-    "versionCode": 2028,
-    "file": "../build/auto-v1.14.0-adaptive.apk",
+    "versionName": "1.14.1",
+    "versionCode": 2029,
+    "file": "../build/auto-v1.14.1-adaptive.apk",
     "changelog": "当前版本",
     "publishedAt": "2026-12-18"
   },
