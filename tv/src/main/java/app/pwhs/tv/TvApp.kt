@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -218,7 +219,7 @@ private fun MobileBottomNav(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -258,8 +259,8 @@ private fun MobileNavItem(
     val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     TouchBox(
         onClick = onClick,
-        modifier = modifier.height(60.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.height(46.dp),
+        shape = RoundedCornerShape(14.dp),
         backgroundColor = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         contentAlignment = Alignment.Center,
     ) {
@@ -268,12 +269,12 @@ private fun MobileNavItem(
                 painter = painterResource(iconRes),
                 contentDescription = label,
                 tint = fg,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = fg,
                 maxLines = 1,

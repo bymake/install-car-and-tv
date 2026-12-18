@@ -4,6 +4,10 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +36,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,8 +57,8 @@ import app.pwhs.tv.rememberAppIcon
 import app.pwhs.tv.ui.components.TouchBox
 
 /**
- * Phone / portrait Manage tab: compact list (3-4 rows visible) plus a bottom
- * sheet for the selected app, laid out like the approved portrait mockup.
+ * Phone / portrait Manage tab: compact dense layout (small header, one-line
+ * chips, two-line app rows) plus a low bottom sheet for the selected app.
  * The TV landscape ManageScreen keeps using its original panes.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -72,87 +79,94 @@ internal fun CompactManagePane(
     onExtract: (InstalledApp) -> Unit,
     onAppSettings: (InstalledApp) -> Unit,
 ) {
-    val context = LocalContext.current
     val firstPackage = uiState.filteredApps.firstOrNull()?.packageName
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
             Text(
                 text = stringResource(R.string.tv_nav_manage),
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp),
+                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 19.sp, lineHeight = 23.sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = onSearch,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                placeholder = {
-                    Text(
-                        stringResource(R.string.tv_manage_search_placeholder),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+            Spacer(Modifier.height(5.dp))
+            val searchShape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .clip(searchShape)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f), searchShape)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (uiState.searchQuery.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.tv_manage_search_placeholder),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = onSearch,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                },
-                leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-                shape = RoundedCornerShape(14.dp),
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
-                    focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 SmallChip(stringResource(R.string.tv_manage_filter_user), uiState.filter == AppFilter.User) { onFilter(AppFilter.User) }
                 SmallChip(stringResource(R.string.tv_manage_filter_system), uiState.filter == AppFilter.System) { onFilter(AppFilter.System) }
                 SmallChip(stringResource(R.string.tv_manage_filter_disabled), uiState.filter == AppFilter.Disabled) { onFilter(AppFilter.Disabled) }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallChip(stringResource(R.string.tv_manage_sort_name), uiState.sortBy == SortBy.Name) { onSort(SortBy.Name) }
                 SmallChip(stringResource(R.string.tv_manage_sort_size), uiState.sortBy == SortBy.Size) { onSort(SortBy.Size) }
                 SmallChip(stringResource(R.string.tv_manage_sort_date), uiState.sortBy == SortBy.Date) { onSort(SortBy.Date) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
         }
 
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (uiState.isLoading) {
                 items(6) { CompactLoadingRow() }
             } else if (uiState.filteredApps.isEmpty()) {
                 item {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
                             Icons.Rounded.SearchOff,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(30.dp),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = stringResource(R.string.tv_manage_empty),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (uiState.searchQuery.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             SmallChip(stringResource(R.string.tv_manage_clear_search), false) { onSearch("") }
                         }
                     }
@@ -190,19 +204,19 @@ internal fun CompactManagePane(
 private fun SmallChip(label: String, selected: Boolean, onClick: () -> Unit) {
     TouchBox(
         onClick = onClick,
-        modifier = Modifier.height(30.dp),
-        shape = RoundedCornerShape(15.dp),
+        modifier = Modifier.height(24.dp),
+        shape = RoundedCornerShape(12.dp),
         backgroundColor = if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 11.dp),
+            modifier = Modifier.padding(horizontal = 7.dp),
         )
     }
 }
@@ -216,25 +230,25 @@ private fun CompactAppRow(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val icon = rememberAppIcon(app.packageName, sizePx = 84)
+    val icon = rememberAppIcon(app.packageName, sizePx = 78)
     TouchBox(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { if (it.isFocused && !selected) onClick() },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(11.dp),
         backgroundColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -243,46 +257,49 @@ private fun CompactAppRow(
                 } else {
                     Text(
                         text = app.appName.take(1).uppercase(),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
                     )
                 }
             }
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = app.appName,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 19.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "v${app.versionName}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = app.appName,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "v${app.versionName}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     text = app.packageName,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
             Text(
                 text = formatSize(context, app.sizeBytes),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = if (selected) "⌄" else "›",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 20.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
+                modifier = Modifier.padding(start = 3.dp),
             )
         }
     }
@@ -291,15 +308,15 @@ private fun CompactAppRow(
 @Composable
 private fun CompactLoadingRow() {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ShimmerBox(modifier = Modifier.size(38.dp), shape = RoundedCornerShape(9.dp))
-        Spacer(Modifier.width(9.dp))
+        ShimmerBox(modifier = Modifier.size(34.dp), shape = RoundedCornerShape(7.dp))
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            ShimmerBox(modifier = Modifier.width(110.dp).height(12.dp), shape = RoundedCornerShape(4.dp))
-            Spacer(Modifier.height(6.dp))
-            ShimmerBox(modifier = Modifier.width(160.dp).height(9.dp), shape = RoundedCornerShape(4.dp))
+            ShimmerBox(modifier = Modifier.width(100.dp).height(10.dp), shape = RoundedCornerShape(4.dp))
+            Spacer(Modifier.height(5.dp))
+            ShimmerBox(modifier = Modifier.width(140.dp).height(8.dp), shape = RoundedCornerShape(4.dp))
         }
     }
 }
@@ -317,59 +334,61 @@ private fun CompactDetailSheet(
     onExtract: () -> Unit,
     onAppSettings: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val icon = rememberAppIcon(app.packageName, sizePx = 132)
-    val sheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+    val icon = rememberAppIcon(app.packageName, sizePx = 108)
+    val sheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(sheetShape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f))
-            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (icon != null) {
                     Image(bitmap = icon, contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp))
                 } else {
-                    Text(app.appName.take(1).uppercase(), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
+                    Text(app.appName.take(1).uppercase(), style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp))
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = app.appName,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "v${app.versionName}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = app.appName,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 17.sp),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "v${app.versionName}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     text = app.packageName,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         StorageRow(sizeBytes = app.sizeBytes)
-        Spacer(Modifier.height(8.dp))
-        val actionShape = RoundedCornerShape(10.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(6.dp))
+        val actionShape = RoundedCornerShape(9.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             SheetButton(stringResource(R.string.tv_manage_action_uninstall), destructive = true, onClick = onUninstall, shape = actionShape, modifier = Modifier.weight(1f))
             if (rootAvailable) {
                 SheetButton(
@@ -382,7 +401,7 @@ private fun CompactDetailSheet(
             }
             SheetButton(stringResource(R.string.tv_manage_action_extract), onClick = onExtract, shape = actionShape, modifier = Modifier.weight(1f))
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(1.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             SheetLink("打开", onClick = onOpen, modifier = Modifier.weight(1f))
             if (rootAvailable) {
@@ -408,36 +427,36 @@ private fun StorageRow(sizeBytes: Long) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.tv_manage_storage_used),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = formatSize(context, sizeBytes),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 21.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp, lineHeight = 16.sp),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        Column(modifier = Modifier.weight(1.1f)) {
+        Column(modifier = Modifier.weight(1.2f)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction.coerceAtLeast(if (sizeBytes > 0) 0.06f else 0f))
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .fillMaxWidth(fraction.coerceAtLeast(if (sizeBytes > 0) 0.05f else 0f))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
                         .background(MaterialTheme.colorScheme.primary)
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = "${formatSize(context, sizeBytes)} / ${formatSize(context, totalBytes)}",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 8.5.sp, lineHeight = 10.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth(),
@@ -453,11 +472,11 @@ private fun SheetButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp),
+    shape: Shape = RoundedCornerShape(9.dp),
 ) {
     TouchBox(
         onClick = onClick,
-        modifier = modifier.height(38.dp),
+        modifier = modifier.height(32.dp),
         shape = shape,
         backgroundColor = if (destructive) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
         else MaterialTheme.colorScheme.surface,
@@ -465,13 +484,13 @@ private fun SheetButton(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 15.sp),
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, lineHeight = 13.sp),
             fontWeight = FontWeight.SemiBold,
             color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
     }
 }
@@ -481,14 +500,14 @@ private fun SheetButton(
 private fun SheetLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     TouchBox(
         onClick = onClick,
-        modifier = modifier.height(28.dp),
-        shape = RoundedCornerShape(8.dp),
-        backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+        modifier = modifier.height(24.dp),
+        shape = RoundedCornerShape(7.dp),
+        backgroundColor = Color.Transparent,
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 15.sp),
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
