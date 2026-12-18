@@ -78,18 +78,20 @@ fun AppleButtonSurface(
     val focusActive = isTv && focused
     val colored = primary || destructive
 
+    // Touch-down must feel instant: reach most of the press-in within 1-2 frames
+    // instead of easing over 180ms (which read as input lag on the car unit).
     val scale by animateFloatAsState(
         targetValue = when {
             pressed -> 0.96f
             focusActive -> 1.04f
             else -> 1f
         },
-        animationSpec = tween(durationMillis = 180, easing = ApplePressEase),
+        animationSpec = tween(durationMillis = 55, easing = ApplePressEase),
         label = "appleBtnScale",
     )
     val pressShift by animateDpAsState(
         targetValue = if (pressed) 1.dp else 0.dp,
-        animationSpec = tween(durationMillis = 180, easing = ApplePressEase),
+        animationSpec = tween(durationMillis = 55, easing = ApplePressEase),
         label = "appleBtnShift",
     )
     val shadowElevation by animateDpAsState(
@@ -99,7 +101,7 @@ fun AppleButtonSurface(
             focusActive -> 3.2.dp
             else -> 2.5.dp
         },
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(durationMillis = 70),
         label = "appleBtnShadow",
     )
 
@@ -301,12 +303,12 @@ fun AppleSwitch(
             checked -> maxLeft
             else -> margin
         },
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 500f),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 800f),
         label = "appleSwitchOffset",
     )
     val thumbWidth by animateDpAsState(
         targetValue = if (pressed) pressedThumb else thumbSize,
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 55),
         label = "appleSwitchWidth",
     )
     val thumbElevation by animateDpAsState(
