@@ -46,6 +46,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.pwhs.tv.ui.components.TouchBox
+import app.pwhs.tv.presentation.advanced.CompactAdvancedScreen
 import app.pwhs.tv.presentation.manage.ManageScreen
 import app.pwhs.tv.presentation.receive.ReceiveScreen
 import app.pwhs.tv.presentation.settings.SettingsScreen
@@ -61,6 +62,7 @@ private object TvRoute {
     const val RECEIVE = "receive"
     const val MANAGE = "manage"
     const val SETTINGS = "settings"
+    const val ADVANCED = "advanced"
 }
 
 /**
@@ -94,7 +96,7 @@ fun TvApp(modifier: Modifier = Modifier) {
             if (compact) {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        TvNavHost(navController, Modifier.fillMaxSize())
+                        CompactNavHost(navController, Modifier.fillMaxSize())
                     }
                     MobileBottomNav(
                         currentRoute = currentRoute,
@@ -170,6 +172,21 @@ private fun TvNavHost(navController: NavHostController, modifier: Modifier = Mod
         composable(TvRoute.RECEIVE) { ReceiveScreen(modifier = Modifier.fillMaxSize()) }
         composable(TvRoute.MANAGE) { ManageScreen(modifier = Modifier.fillMaxSize()) }
         composable(TvRoute.SETTINGS) { SettingsScreen(modifier = Modifier.fillMaxSize()) }
+    }
+}
+
+/** Portrait-only nav graph: TV tabs plus the extra "高级" tab; the TV graph stays untouched. */
+@Composable
+private fun CompactNavHost(navController: NavHostController, modifier: Modifier = Modifier) {
+    NavHost(
+        navController = navController,
+        startDestination = TvRoute.RECEIVE,
+        modifier = modifier,
+    ) {
+        composable(TvRoute.RECEIVE) { ReceiveScreen(modifier = Modifier.fillMaxSize()) }
+        composable(TvRoute.MANAGE) { ManageScreen(modifier = Modifier.fillMaxSize()) }
+        composable(TvRoute.SETTINGS) { SettingsScreen(modifier = Modifier.fillMaxSize()) }
+        composable(TvRoute.ADVANCED) { CompactAdvancedScreen(modifier = Modifier.fillMaxSize()) }
     }
 }
 
@@ -249,6 +266,13 @@ private fun MobileBottomNav(
             onClick = { onSelect(TvRoute.MANAGE) },
             iconRes = R.drawable.ic_delete,
             label = stringResource(R.string.tv_nav_manage),
+            modifier = Modifier.weight(1f),
+        )
+        MobileNavItem(
+            selected = currentRoute == TvRoute.ADVANCED,
+            onClick = { onSelect(TvRoute.ADVANCED) },
+            iconRes = R.drawable.ic_advanced,
+            label = "高级",
             modifier = Modifier.weight(1f),
         )
         MobileNavItem(

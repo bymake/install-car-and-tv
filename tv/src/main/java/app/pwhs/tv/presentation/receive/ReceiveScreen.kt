@@ -96,6 +96,7 @@ import app.pwhs.core.util.StorageUtil
 import app.pwhs.tv.R
 import app.pwhs.tv.formatSize
 import app.pwhs.tv.ui.components.QrCode
+import app.pwhs.tv.ui.components.CompactPageHeader
 import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.ui.components.TouchButton
 import java.io.File
@@ -220,13 +221,7 @@ fun ReceiveScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            Text(
-                stringResource(R.string.tv_app_tab_install),
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 19.sp, lineHeight = 23.sp),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
-            )
+            CompactPageHeader(title = stringResource(R.string.tv_app_tab_install))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

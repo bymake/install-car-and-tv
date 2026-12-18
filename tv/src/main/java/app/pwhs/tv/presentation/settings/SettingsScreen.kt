@@ -125,12 +125,18 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp),
     ) {
         item {
-            Text(
-                stringResource(R.string.tv_settings_title),
-                style = if (compact) MaterialTheme.typography.headlineMedium.copy(fontSize = 19.sp, lineHeight = 23.sp) else MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            if (compact) {
+                app.pwhs.tv.ui.components.CompactPageHeader(
+                    title = stringResource(R.string.tv_settings_title),
+                )
+            } else {
+                Text(
+                    stringResource(R.string.tv_settings_title),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
 
         // ── Appearance ────────────────────────────────────────────────────────

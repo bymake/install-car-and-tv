@@ -56,6 +56,7 @@ import app.pwhs.core.domain.InstalledApp
 import app.pwhs.tv.R
 import app.pwhs.tv.formatSize
 import app.pwhs.tv.rememberAppIcon
+import app.pwhs.tv.ui.components.CompactPageHeader
 import app.pwhs.tv.ui.components.TouchBox
 
 /**
@@ -83,14 +84,9 @@ internal fun CompactManagePane(
 ) {
     val firstPackage = uiState.filteredApps.firstOrNull()?.packageName
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-            Text(
-                text = stringResource(R.string.tv_nav_manage),
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 19.sp, lineHeight = 23.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(5.dp))
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp)) {
+            CompactPageHeader(title = stringResource(R.string.tv_nav_manage))
+            Spacer(Modifier.height(2.dp))
             val searchShape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
