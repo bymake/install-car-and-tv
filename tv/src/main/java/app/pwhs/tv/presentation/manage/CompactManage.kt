@@ -289,18 +289,22 @@ private fun CompactAppRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = formatSize(context, app.sizeBytes),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = if (selected) "⌄" else "›",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 16.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 3.dp),
-            )
+            Spacer(Modifier.width(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatSize(context, app.sizeBytes),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(1.dp))
+                Text(
+                    text = if (selected) "⌄" else "›",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 16.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(11.dp),
+                )
+            }
         }
     }
 }
@@ -384,9 +388,7 @@ private fun CompactDetailSheet(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        StorageRow(sizeBytes = app.sizeBytes)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         val actionShape = RoundedCornerShape(9.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             SheetButton(stringResource(R.string.tv_manage_action_uninstall), destructive = true, onClick = onUninstall, shape = actionShape, modifier = Modifier.weight(1f))
