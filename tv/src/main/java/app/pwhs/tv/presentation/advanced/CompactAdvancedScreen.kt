@@ -216,12 +216,13 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp),
     ) {
         CompactPageHeader(title = "高级")
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (!loggedIn) {
+        if (!loggedIn) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 item {
                     LoginPanel(
                         baseUrl = baseUrl,
@@ -264,7 +265,13 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         },
                     )
                 }
-            } else {
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 item {
                     AccountCard(
                         username = AdvancedPrefs.username(context),
@@ -281,9 +288,6 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         },
                     )
                 }
-            }
-
-            if (loggedIn) {
                 item { SectionTitle(code = "06", title = "方向盘", caption = "媒体键 · 快捷键") }
                 item {
                     SectionCard("媒体键与快捷键") {
@@ -400,33 +404,41 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                "室外温度",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.weight(1f))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "室外温度",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    when {
+                                        linkReason.isNotBlank() -> linkReason
+                                        outsideTempText == "--" -> "尚未获取到室外温度"
+                                        else -> "当前室外温度"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 outsideTempText,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = if (outsideTempText == "--")
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.primary,
                             )
                         }
-                        if (linkReason.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                linkReason,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(9.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             CompactField(
                                 label = "上报温度°C",
@@ -448,7 +460,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                         "室外温度已上报：${v}°C"
                                     }
                                 }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(0.5f))
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(0.5f).padding(top = 16.dp))
                         }
                         Spacer(Modifier.height(8.dp))
                         SwitchRow("室外温度联动", tempLinkEnabled) { tempLinkEnabled = it }
@@ -474,7 +486,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                         "温度联动已保存"
                                     }
                                 }
-                            }, enabled = !busy, compact = true, modifier = Modifier.weight(0.8f))
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(0.8f).padding(top = 16.dp))
                         }
                         Spacer(Modifier.height(8.dp))
                         SwitchRow("转速联动座椅加热", engineHeatEnabled) { engineHeatEnabled = it }
@@ -516,7 +528,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
 
                 item { SectionTitle(code = "SYS", title = "后台保活", caption = "前台服务 · 看门狗") }
                 item {
-                    SectionCard("持久化") {
+                    SectionCard("后台运行") {
                         SwitchRow("后台保活（常驻通知）", backgroundEnabled) {
                             backgroundEnabled = it
                             AdvancedPrefs.setBackgroundEnabled(context, it)
@@ -528,13 +540,27 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                 message = "后台保活已关闭"
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(5.dp))
                         Text(
-                            "配置保存在本机 SharedPreferences；前台服务 + 10 分钟看门狗 + 开机自启。" +
-                                "当前状态：" + syncStatus.ifBlank { "等待同步" },
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                            "关闭界面后仍在后台运行：前台服务 + 10 分钟看门狗 + 开机自启。",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.height(5.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "当前状态：${syncStatus.ifBlank { "等待同步" }}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 
@@ -635,8 +661,8 @@ private fun LoginPanel(
             onClick = onLogin,
             enabled = !busy,
             compact = true,
-            fontSize = 12.5.sp,
-            modifier = Modifier.fillMaxWidth().height(38.dp),
+            fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth().height(36.dp),
         )
         if (error.isNotBlank()) {
             Spacer(Modifier.height(9.dp))
