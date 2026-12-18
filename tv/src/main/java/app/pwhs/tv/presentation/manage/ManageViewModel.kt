@@ -146,23 +146,23 @@ class ManageViewModel(application: Application) : AndroidViewModel(application) 
 
     fun forceStop(app: InstalledApp) = runAction {
         PrivilegedAppOps.forceStop(app.packageName)
-            .toResult("Force-stopped ${app.appName}", "Force-stop failed")
+            .toResult("已强行停止 ${app.appName}", "强行停止失败")
     }
 
     fun setEnabled(app: InstalledApp, enabled: Boolean) = runAction {
         PrivilegedAppOps.setEnabled(app.packageName, enabled)
-            .toResult(if (enabled) "Enabled ${app.appName}" else "Disabled ${app.appName}", "Failed")
+            .toResult(if (enabled) "已启用 ${app.appName}" else "已停用 ${app.appName}", "操作失败")
     }
 
     fun clearData(app: InstalledApp) = runAction {
         PrivilegedAppOps.clearData(app.packageName)
-            .toResult("Cleared data of ${app.appName}", "Clear data failed")
+            .toResult("已清除 ${app.appName} 的数据", "清除数据失败")
     }
 
     fun uninstallSilent(app: InstalledApp) = runAction {
         AnalyticsHelper.logAppManagementAction(TelemetryEvents.ACTION_UNINSTALL_APP)
         PrivilegedAppOps.uninstall(app.packageName, system = app.isSystemApp)
-            .toResult("Uninstalled ${app.appName}", "Uninstall failed")
+            .toResult("已卸载 ${app.appName}", "卸载失败")
     }
 
     fun batchUninstall() {

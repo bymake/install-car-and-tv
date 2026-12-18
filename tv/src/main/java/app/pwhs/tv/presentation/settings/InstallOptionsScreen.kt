@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -16,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -55,35 +57,56 @@ fun InstallOptionsScreen(onBack: () -> Unit) {
     }
     val compact = app.pwhs.tv.LocalTvCompactLayout.current
     LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = if (compact) 16.dp else 48.dp),
-        contentPadding = PaddingValues(if (compact) 14.dp else 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().padding(horizontal = if (compact) 12.dp else 48.dp),
+        contentPadding = PaddingValues(if (compact) 10.dp else 32.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
     ) {
         item {
             if (compact) {
                 TouchBox(onClick = onBack, modifier = Modifier, shape = RoundedCornerShape(12.dp), backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)) {
-                    Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(12.dp))
+                    Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(8.dp).size(20.dp))
                 }
             } else {
                 Surface(onClick = onBack, scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) { Icon(Icons.Default.ArrowBack, "Back") }
             }
         }
-        item { Text("Install options", style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displaySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
-        item { Text("These options are stored separately for Shizuku and Root.", style = MaterialTheme.typography.bodyLarge) }
-        item { Text("Shizuku", style = MaterialTheme.typography.headlineSmall) }
-        item { Text(if (shizukuReady) "Ready" else "Unavailable — start Shizuku and grant permission first", style = MaterialTheme.typography.bodyMedium) }
-        item { OptionRow("Replace existing", shizuku, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_REPLACE, !shizuku) } }
-        item { OptionRow("Allow downgrade", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_DOWNGRADE) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_DOWNGRADE, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_DOWNGRADE) ?: false)) } }
-        item { OptionRow("Grant all requested permissions", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_GRANT) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_GRANT, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_GRANT) ?: false)) } }
-        item { OptionRow("Allow test APKs", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_TEST) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_TEST, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_TEST) ?: false)) } }
-        item { OptionRow("Install for all users", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_ALL_USERS) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_ALL_USERS, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_ALL_USERS) ?: false)) } }
-        item { Text("Root", style = MaterialTheme.typography.headlineSmall) }
-        item { Text(if (rootReady == true) "Ready" else "Unavailable — grant root access first", style = MaterialTheme.typography.bodyMedium) }
-        item { OptionRow("Replace existing", root, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_REPLACE, !root) } }
-        item { OptionRow("Allow downgrade", prefs?.get(SharedPrefsKeys.TV_ROOT_DOWNGRADE) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_DOWNGRADE, !(prefs?.get(SharedPrefsKeys.TV_ROOT_DOWNGRADE) ?: false)) } }
-        item { OptionRow("Grant all requested permissions", prefs?.get(SharedPrefsKeys.TV_ROOT_GRANT) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_GRANT, !(prefs?.get(SharedPrefsKeys.TV_ROOT_GRANT) ?: false)) } }
-        item { OptionRow("Allow test APKs", prefs?.get(SharedPrefsKeys.TV_ROOT_TEST) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_TEST, !(prefs?.get(SharedPrefsKeys.TV_ROOT_TEST) ?: false)) } }
-        item { OptionRow("Install for all users", prefs?.get(SharedPrefsKeys.TV_ROOT_ALL_USERS) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_ALL_USERS, !(prefs?.get(SharedPrefsKeys.TV_ROOT_ALL_USERS) ?: false)) } }
+        item {
+            Text(
+                if (compact) "安装选项" else "Install options",
+                style = if (compact) MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 21.sp) else MaterialTheme.typography.displaySmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            )
+        }
+        item {
+            Text(
+                if (compact) "以下选项分别保存，适用于 Shizuku 与 Root。" else "These options are stored separately for Shizuku and Root.",
+                style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp) else MaterialTheme.typography.bodyLarge
+            )
+        }
+        item { Text("Shizuku", style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 18.sp) else MaterialTheme.typography.headlineSmall) }
+        item {
+            Text(
+                if (shizukuReady) "已就绪" else "不可用 — 请先启动 Shizuku 并授予权限",
+                style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp) else MaterialTheme.typography.bodyMedium
+            )
+        }
+        item { OptionRow(if (compact) "覆盖安装" else "Replace existing", shizuku, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_REPLACE, !shizuku) } }
+        item { OptionRow(if (compact) "允许降级" else "Allow downgrade", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_DOWNGRADE) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_DOWNGRADE, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_DOWNGRADE) ?: false)) } }
+        item { OptionRow(if (compact) "授予所有请求的权限" else "Grant all requested permissions", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_GRANT) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_GRANT, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_GRANT) ?: false)) } }
+        item { OptionRow(if (compact) "允许测试包" else "Allow test APKs", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_TEST) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_TEST, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_TEST) ?: false)) } }
+        item { OptionRow(if (compact) "为所有用户安装" else "Install for all users", prefs?.get(SharedPrefsKeys.TV_SHIZUKU_ALL_USERS) ?: false, shizukuReady) { set(SharedPrefsKeys.TV_SHIZUKU_ALL_USERS, !(prefs?.get(SharedPrefsKeys.TV_SHIZUKU_ALL_USERS) ?: false)) } }
+        item { Text("Root", style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 18.sp) else MaterialTheme.typography.headlineSmall) }
+        item {
+            Text(
+                if (rootReady == true) "已就绪" else "不可用 — 请先授予 Root 权限",
+                style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp) else MaterialTheme.typography.bodyMedium
+            )
+        }
+        item { OptionRow(if (compact) "覆盖安装" else "Replace existing", root, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_REPLACE, !root) } }
+        item { OptionRow(if (compact) "允许降级" else "Allow downgrade", prefs?.get(SharedPrefsKeys.TV_ROOT_DOWNGRADE) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_DOWNGRADE, !(prefs?.get(SharedPrefsKeys.TV_ROOT_DOWNGRADE) ?: false)) } }
+        item { OptionRow(if (compact) "授予所有请求的权限" else "Grant all requested permissions", prefs?.get(SharedPrefsKeys.TV_ROOT_GRANT) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_GRANT, !(prefs?.get(SharedPrefsKeys.TV_ROOT_GRANT) ?: false)) } }
+        item { OptionRow(if (compact) "允许测试包" else "Allow test APKs", prefs?.get(SharedPrefsKeys.TV_ROOT_TEST) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_TEST, !(prefs?.get(SharedPrefsKeys.TV_ROOT_TEST) ?: false)) } }
+        item { OptionRow(if (compact) "为所有用户安装" else "Install for all users", prefs?.get(SharedPrefsKeys.TV_ROOT_ALL_USERS) ?: false, rootReady == true) { set(SharedPrefsKeys.TV_ROOT_ALL_USERS, !(prefs?.get(SharedPrefsKeys.TV_ROOT_ALL_USERS) ?: false)) } }
     }
 }
 
@@ -97,21 +120,21 @@ private fun OptionRow(label: String, checked: Boolean, enabled: Boolean, onClick
             onClick = onClick,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(11.dp),
             backgroundColor = surface,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     label,
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp, lineHeight = 15.sp),
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .45f)
                 )
-                TouchSwitch(checked = checked, onCheckedChange = { if (enabled) onClick() }, enabled = enabled)
+                TouchSwitch(checked = checked, onCheckedChange = { if (enabled) onClick() }, enabled = enabled, compact = true)
             }
         }
         return

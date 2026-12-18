@@ -39,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -116,17 +117,17 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = if (compact) 16.dp else 48.dp),
+            .padding(horizontal = if (compact) 12.dp else 48.dp),
         contentPadding = PaddingValues(
-            top = if (compact) 16.dp else 32.dp,
-            bottom = if (compact) 24.dp else 48.dp
+            top = if (compact) 10.dp else 32.dp,
+            bottom = if (compact) 14.dp else 48.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp),
     ) {
         item {
             Text(
                 stringResource(R.string.tv_settings_title),
-                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                style = if (compact) MaterialTheme.typography.headlineMedium.copy(fontSize = 19.sp, lineHeight = 23.sp) else MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -138,7 +139,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp)) {
                 ThemeOptionCard(
                     selected = themeModeName == ThemeMode.System.name,
-                    label = "System",
+                    label = if (compact) "跟随系统" else "System",
                     icon = Icons.Default.BrightnessAuto,
                     onClick = {
                         scope.launch {
@@ -149,7 +150,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 )
                 ThemeOptionCard(
                     selected = themeModeName == ThemeMode.Light.name,
-                    label = "Light",
+                    label = if (compact) "浅色" else "Light",
                     icon = Icons.Default.Brightness7,
                     onClick = {
                         scope.launch {
@@ -160,7 +161,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 )
                 ThemeOptionCard(
                     selected = themeModeName == ThemeMode.Dark.name,
-                    label = "Dark",
+                    label = if (compact) "深色" else "Dark",
                     icon = Icons.Default.Brightness4,
                     onClick = {
                         scope.launch {
@@ -197,8 +198,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
             SettingsCard(onClick = { showLanguageScreen = true }) {
                 TitleValue(
-                    "Language",
-                    currentLanguage
+                    if (compact) "语言" else "Language",
+                    if (compact && currentLanguage == "System Default") "跟随系统" else currentLanguage
                 )
             }
         }
@@ -240,14 +241,14 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     if (silentEnabled) stringResource(R.string.tv_settings_silent_install_on)
                     else stringResource(R.string.tv_settings_silent_install_off)
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (compact) 3.dp else 8.dp))
                 Text(
                     text = when (rootAvailable) {
                         null -> stringResource(R.string.tv_settings_checking_root)
                         true -> stringResource(R.string.tv_settings_root_available)
                         else -> stringResource(R.string.tv_settings_root_unavailable)
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp) else MaterialTheme.typography.bodyMedium,
                     color = if (rootAvailable == false) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary
                 )
@@ -257,7 +258,10 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         item { ShizukuSetting() }
         item {
             SettingsCard(onClick = { showInstallOptions = true }) {
-                TitleValue("Install options", "Configure Shizuku and Root flags")
+                TitleValue(
+                    if (compact) "安装选项" else "Install options",
+                    if (compact) "配置 Shizuku 与 Root 参数" else "Configure Shizuku and Root flags"
+                )
             }
         }
 
@@ -285,14 +289,14 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(R.string.tv_settings_open_source_title),
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp, lineHeight = 17.sp) else MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(if (compact) 3.dp else 8.dp))
                     Text(
                         REPO_URL,
-                        style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
+                        style = if (compact) MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp, lineHeight = 15.sp) else MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -309,26 +313,26 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         painter = painterResource(R.drawable.logo),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(if (compact) 64.dp else 80.dp)
+                            .size(if (compact) 44.dp else 80.dp)
                             .clip(RoundedCornerShape(16.dp)),
                     )
-                    Spacer(Modifier.width(if (compact) 12.dp else 24.dp))
+                    Spacer(Modifier.width(if (compact) 10.dp else 24.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.tv_settings_app_name),
-                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                            style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp, lineHeight = 17.sp) else MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             stringResource(R.string.tv_settings_app_tagline),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp) else MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (version.isNotBlank()) {
                             Text(
                                 stringResource(R.string.tv_settings_version, version),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = if (compact) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp) else MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
@@ -349,7 +353,7 @@ private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
     if (compact) {
         TouchBox(
             onClick = onClick,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(32.dp),
             shape = CircleShape,
             backgroundColor = color,
             contentAlignment = Alignment.Center,
@@ -359,7 +363,7 @@ private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
                     Icons.Default.Check,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -404,19 +408,25 @@ private fun ThemeOptionCard(
         val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
         TouchBox(
             onClick = onClick,
-            modifier = modifier.height(76.dp),
-            shape = shape,
+            modifier = modifier.height(54.dp),
+            shape = RoundedCornerShape(12.dp),
             backgroundColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
             contentAlignment = Alignment.Center,
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.height(4.dp))
-                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    maxLines = 1,
+                )
             }
         }
         return
@@ -464,18 +474,18 @@ internal fun SettingsCard(enabled: Boolean = true, onClick: () -> Unit, content:
     if (compact) {
         val bg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
         val body: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) { content() }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp)) { content() }
         }
         if (enabled) {
             TouchBox(
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 backgroundColor = bg,
             ) { body() }
         } else {
             Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg)
             ) { body() }
         }
         return
@@ -495,14 +505,14 @@ internal fun TitleValue(title: String, value: String) {
     val compact = app.pwhs.tv.LocalTvCompactLayout.current
     Text(
         title,
-        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+        style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp, lineHeight = 17.sp) else MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface
     )
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
     Text(
         value,
-        style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+        style = if (compact) MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp, lineHeight = 14.sp) else MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -510,20 +520,21 @@ internal fun TitleValue(title: String, value: String) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun SectionHeader(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    val compactHeader = app.pwhs.tv.LocalTvCompactLayout.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp, start = 4.dp)
+        modifier = Modifier.padding(top = if (compactHeader) 8.dp else 16.dp, bottom = if (compactHeader) 2.dp else 4.dp, start = 4.dp)
     ) {
         Icon(
             icon,
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(if (compactHeader) 15.dp else 20.dp),
             tint = MaterialTheme.colorScheme.primary
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(if (compactHeader) 7.dp else 12.dp))
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = if (compactHeader) MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 15.sp) else MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold,
         )

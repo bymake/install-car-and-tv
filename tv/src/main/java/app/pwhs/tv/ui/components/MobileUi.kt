@@ -133,21 +133,22 @@ fun TouchSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    compact: Boolean = false,
 ) {
     val trackColor = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
     val thumbColor = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     TouchBox(
         onClick = { if (enabled) onCheckedChange(!checked) },
         enabled = enabled,
-        modifier = modifier.width(52.dp).height(30.dp),
+        modifier = modifier.width(if (compact) 40.dp else 52.dp).height(if (compact) 22.dp else 30.dp),
         shape = CircleShape,
         backgroundColor = trackColor,
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Box(
             modifier = Modifier
-                .padding(3.dp)
-                .size(24.dp)
+                .padding(if (compact) 2.dp else 3.dp)
+                .size(if (compact) 18.dp else 24.dp)
                 .clip(CircleShape)
                 .background(thumbColor),
         )

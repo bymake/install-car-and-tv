@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Button
@@ -499,7 +500,7 @@ fun ManageScreen(
                 viewModel.dismissExtractResult()
                 runCatching { firstRowFocus.requestFocus() }
             },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 58.dp else 40.dp),
         )
     }
 }
@@ -878,32 +879,45 @@ private fun ManageStatusOverlay(
         }
         val container = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
         val content = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+        val pillCompact = app.pwhs.tv.LocalTvCompactLayout.current
         Surface(
-            modifier = Modifier.widthIn(min = 360.dp, max = 720.dp),
-            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .then(if (pillCompact) Modifier.widthIn(min = 140.dp, max = 300.dp) else Modifier.widthIn(min = 360.dp, max = 720.dp)),
+            shape = RoundedCornerShape(if (pillCompact) 12.dp else 20.dp),
             colors = SurfaceDefaults.colors(containerColor = container, contentColor = content),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 20.dp),
+                modifier = Modifier.padding(
+                    horizontal = if (pillCompact) 14.dp else 28.dp,
+                    vertical = if (pillCompact) 7.dp else 20.dp,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     message,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (pillCompact) MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp) else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isError) {
                     Spacer(Modifier.width(12.dp))
-                    if (app.pwhs.tv.LocalTvCompactLayout.current) {
-                        TouchButton(
-                            text = stringResource(R.string.tv_receive_dismiss),
+                    if (pillCompact) {
+                        TouchBox(
                             onClick = onErrorDismiss,
-                            primary = false,
-                            compact = true,
-                        )
+                            modifier = Modifier.height(26.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            backgroundColor = content.copy(alpha = 0.15f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.tv_receive_dismiss),
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                                color = content,
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                            )
+                        }
                     } else {
                     val btnShape = CircleShape
                     Button(

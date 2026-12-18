@@ -966,17 +966,27 @@ private fun LocalFilesContent(
 ) {
     when {
         !hasStorage -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth()) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(24.dp))
-                Text(stringResource(R.string.tv_receive_allow_storage_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.tv_receive_allow_storage_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(32.dp))
-                if (app.pwhs.tv.LocalTvCompactLayout.current) {
-                    TouchButton(
+            val compactEmpty = app.pwhs.tv.LocalTvCompactLayout.current
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = if (compactEmpty) 280.dp else 480.dp).fillMaxWidth()) {
+                Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(if (compactEmpty) 44.dp else 64.dp), tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(if (compactEmpty) 10.dp else 24.dp))
+                Text(
+                    stringResource(R.string.tv_receive_allow_storage_title),
+                    style = if (compactEmpty) MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp) else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(if (compactEmpty) 6.dp else 12.dp))
+                Text(
+                    stringResource(R.string.tv_receive_allow_storage_subtitle),
+                    style = if (compactEmpty) MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp) else MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(if (compactEmpty) 14.dp else 32.dp))
+                if (compactEmpty) {
+                    CompactEmptyButton(
                         text = stringResource(R.string.tv_receive_grant_all_files),
                         onClick = onGrantPermission,
+                        primary = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
@@ -1005,29 +1015,35 @@ private fun LocalFilesContent(
         }
 
         downloads.isEmpty() -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth()) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(20.dp))
-                Text(stringResource(R.string.tv_receive_no_apks), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(28.dp))
-                if (app.pwhs.tv.LocalTvCompactLayout.current) {
-                    Row(
+            val compactEmpty = app.pwhs.tv.LocalTvCompactLayout.current
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = if (compactEmpty) 240.dp else 520.dp).fillMaxWidth()) {
+                Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(if (compactEmpty) 46.dp else 72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(if (compactEmpty) 8.dp else 20.dp))
+                Text(
+                    stringResource(R.string.tv_receive_no_apks),
+                    style = if (compactEmpty) MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 19.sp) else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(if (compactEmpty) 14.dp else 28.dp))
+                if (compactEmpty) {
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        TouchButton(
-                            text = stringResource(R.string.tv_receive_rescan),
-                            onClick = onRescan,
-                            primary = false,
-                            icon = Icons.Rounded.Refresh,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TouchButton(
+                        CompactEmptyButton(
                             text = stringResource(R.string.tv_receive_from_phone),
                             onClick = onReceiveFromPhone,
                             primary = true,
                             icon = Icons.Rounded.PhoneAndroid,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        CompactEmptyButton(
+                            text = stringResource(R.string.tv_receive_rescan),
+                            onClick = onRescan,
+                            primary = false,
+                            icon = Icons.Rounded.Refresh,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 } else {
@@ -1074,6 +1090,43 @@ private fun LocalFilesContent(
             items(downloads, key = { it.uri }) { apk ->
                 ApkWideItem(apk) { onApkClick(apk) }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun CompactEmptyButton(
+    text: String,
+    onClick: () -> Unit,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    TouchBox(
+        onClick = onClick,
+        modifier = modifier.height(38.dp),
+        shape = RoundedCornerShape(11.dp),
+        backgroundColor = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp, lineHeight = 15.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
         }
     }
 }

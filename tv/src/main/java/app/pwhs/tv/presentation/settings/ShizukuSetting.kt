@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -37,7 +38,8 @@ internal fun ShizukuSetting(model: ShizukuSettingsViewModel = viewModel()) {
             stringResource(R.string.tv_shizuku_title),
             stringResource(if (enabled) R.string.tv_shizuku_on else R.string.tv_shizuku_off),
         )
-        Spacer(Modifier.height(8.dp))
+        val compact = app.pwhs.tv.LocalTvCompactLayout.current
+        Spacer(Modifier.height(if (compact) 3.dp else 8.dp))
         Text(
             stringResource(message ?: when (status) {
                 TvShizuku.Status.Missing -> R.string.tv_shizuku_missing
@@ -46,7 +48,7 @@ internal fun ShizukuSetting(model: ShizukuSettingsViewModel = viewModel()) {
                 TvShizuku.Status.PermissionRequired -> R.string.tv_shizuku_permission
                 TvShizuku.Status.Ready -> R.string.tv_shizuku_ready
             }),
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp) else MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
