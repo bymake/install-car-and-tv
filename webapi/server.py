@@ -6,13 +6,13 @@
 职责（纯参数与配置中心，不执行 ADB，不直接接触车机）：
   - 登录鉴权（HMAC-SHA256 Token，可注销/过期）
   - 保存功能 6 / 7 / 9 的配置与室外温度联动状态
-  - 按请求返回“动作描述”（action descriptor），由本地 APK 在自己的设备上拼装并执行
+  - 按请求返回“动作描述”（action descriptor），由本地 APK 内置的 cartools 模块在设备上拼装并执行
   - App 版本检查与更新包下载
 
-本地 APK 收到 action 后在本机执行：
-  - media_broadcast：发送车机媒体广播（方向盘上一首/下一首）
+本地 APK 收到 action 后在本机执行（本 App 即车机匣替代品，不依赖外部车机匣）：
+  - media_key：本地派发系统媒体上一首/下一首按键事件
   - keyevent：本地注入 188 / 189 按键事件
-  - apply_prefs：本地 root 写入车机匣 cartools.xml 配置
+  - apply_prefs：写入本 App 自己的 SharedPreferences（cartools.xml）
 
 运行：
   python server.py --config config.json
@@ -49,7 +49,6 @@ def load_config(path):
     CONFIG.setdefault("host", "0.0.0.0")
     CONFIG.setdefault("port", 8090)
     CONFIG.setdefault("token_ttl_seconds", 8 * 3600)
-    CONFIG.setdefault("cartools_package", "com.example.cartools")
     CONFIG.setdefault("users", [])
     CONFIG.setdefault("outside_temperature_stale_seconds", 300)
 
@@ -291,8 +290,8 @@ def config_payload(state, updated=None, action=None):
         "prefs": all_prefs(state),
         "features": features_summary(state),
         "seat_heat_link": seat_heat_link_summary(state),
-        "restart_required": True,
-        "note": "配置保存在云端；App 收到 action 后在本地应用到车机匣 cartools.xml",
+        "restart_required": False,
+        "note": "配置保存在云端；App 收到 action 后写入本机内置 cartools 配置（无需重启）",
     }
     if updated is not None:
         payload["updated"] = updated
@@ -364,7 +363,6 @@ def normalize_target(value):
 # HTTP 服务
 # ---------------------------------------------------------------------------
 
-WHEEL_MEDIA_ACTION = "com.ts.cockpit.carplay.action.media"
 WHEEL_MEDIA_TYPE = {"next": 3, "previous": 4}
 SHORTCUT_KEYS = {188: "wechat", 189: "custom"}
 CABIN_HOLD_ALLOWED = {0, 10, 15, 20, 30, 45, 60}
@@ -475,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
                     "model": str(body.get("model") or ""),
                     "android": str(body.get("android") or ""),
                     "root": bool(body.get("root", False)),
-                    "cartools_installed": bool(body.get("cartools_installed", False)),
+                    "cartools_ready": bool(body.get("cartools_ready", True)),
                     "accessibility_services": str(body.get("accessibility_services") or ""),
                     "reported_at": int(time.time()),
                     "source": "app",
@@ -553,11 +551,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "direction 必须是 next 或 previous")
                 mtype = WHEEL_MEDIA_TYPE[direction]
                 action = {
-                    "type": "media_broadcast",
-                    "action": WHEEL_MEDIA_ACTION,
+                    "type": "media_key",
                     "direction": direction,
                     "carplay_media_type": mtype,
-                    "package": CONFIG.get("cartools_package", "com.example.cartools"),
                 }
                 self._send(200, {
                     "ok": True,
@@ -621,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "custom_target" in updates:
                     changed_pref_keys.append("wheel_custom_target")
                 pref_updates = {k: full_prefs[k] for k in changed_pref_keys}
-                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": True}
+                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": False}
                 self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
                 return
 
@@ -659,7 +655,7 @@ class Handler(BaseHTTPRequestHandler):
                     pref_updates["cabin_open_ac_close_windows"] = full_prefs["cabin_open_ac_close_windows"]
                 if "hold_seconds" in updates:
                     pref_updates["cabin_link_hold_seconds"] = full_prefs["cabin_link_hold_seconds"]
-                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": True}
+                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": False}
                 self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
                 return
 
@@ -692,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
                     pref_updates["engine_heat_seat_enabled"] = full_prefs["engine_heat_seat_enabled"]
                 if "engine_heat_level" in updates:
                     pref_updates["engine_heat_seat_level"] = full_prefs["engine_heat_seat_level"]
-                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": True}
+                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": False}
                 self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
                 return
 

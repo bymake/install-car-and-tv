@@ -1,35 +1,26 @@
 package app.pwhs.tv.advanced
 
 import android.content.Context
-import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
-import android.util.Base64
+import android.view.KeyEvent
 import org.json.JSONObject
-import org.w3c.dom.Element
-import java.io.ByteArrayInputStream
 import java.io.IOException
-import java.io.StringWriter
 import java.util.concurrent.TimeUnit
-import javax.xml.parsers.DocumentBuilderFactory
-import javax.xml.transform.OutputKeys
-import javax.xml.transform.TransformerFactory
-import javax.xml.transform.dom.DOMSource
-import javax.xml.transform.stream.StreamResult
 
 /**
- * 本地执行器：远程 API 只返回“关键参数 action”，由本 APK 在车机上拼装并执行。
+ * 本地执行器：远程 API 只返回“关键参数 action”，由本 APK 内置的 cartools 能力在车机上拼装并执行。
  *
- * 支持的动作：
- *  - media_broadcast：发送车机媒体广播（方向盘上一首/下一首）
+ * 本 APK 就是车机匣的替代品，不依赖外部 com.example.cartools：
+ *  - media_key：本地调用 AudioManager 派发媒体按键（上一首/下一首）
  *  - keyevent：本地注入 188 / 189 按键（root，带 800ms 去抖）
- *  - apply_prefs：本地 root 写入车机匣 cartools.xml 配置
+ *  - apply_prefs：写入本 App 自己的 SharedPreferences（cartools.xml），无需 root、不碰别的应用
  */
 object CarToolsExecutor {
 
-    const val CARTOOLS_PACKAGE = "com.example.cartools"
-    private const val PREFS_PATH = "/data/data/$CARTOOLS_PACKAGE/shared_prefs/cartools.xml"
-    private const val PREFS_DIR = "/data/data/$CARTOOLS_PACKAGE/shared_prefs"
+    /** 本 App 内置 cartools 的配置存储（/data/data/app.pwhs.universalinstaller/shared_prefs/cartools.xml）。 */
+    const val PREFS_NAME = "cartools"
     private const val KEY_DEBOUNCE_MS = 800L
     private val lastKeyAt = mutableMapOf<Int, Long>()
 
@@ -38,7 +29,7 @@ object CarToolsExecutor {
     fun execute(context: Context, response: JSONObject) {
         val action = response.optJSONObject("action") ?: return
         when (val type = action.optString("type")) {
-            "media_broadcast" -> sendMediaBroadcast(context, action)
+            "media_key", "media_broadcast" -> sendMediaKey(context, action.optString("direction"))
             "keyevent" -> sendKeyEvent(action.optInt("key"))
             "apply_prefs" -> {
                 val updates = action.optJSONObject("updates") ?: JSONObject()
@@ -49,9 +40,6 @@ object CarToolsExecutor {
     }
 
     fun deviceStatus(context: Context): JSONObject {
-        val installed = runCatching {
-            context.packageManager.getPackageInfo(CARTOOLS_PACKAGE, 0)
-        }.isSuccess
         val accessibility = runCatching {
             Settings.Secure.getString(
                 context.contentResolver,
@@ -63,26 +51,27 @@ object CarToolsExecutor {
             .put("model", Build.MODEL.orEmpty())
             .put("android", Build.VERSION.RELEASE.orEmpty())
             .put("root", hasRoot())
-            .put("cartools_installed", installed)
+            // 本 App 内置 cartools，不再依赖外部车机匣应用
+            .put("cartools_ready", true)
             .put("accessibility_services", accessibility)
     }
 
-    private fun sendMediaBroadcast(context: Context, action: JSONObject) {
-        val intentAction = action.optString("action").ifBlank {
-            throw IOException("缺少媒体广播 action")
+    private fun sendMediaKey(context: Context, direction: String) {
+        val keyCode = when (direction) {
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> throw IOException("未知的媒体方向参数：$direction")
         }
-        val pkg = action.optString("package").ifBlank { CARTOOLS_PACKAGE }
-        val mediaType = action.optInt("carplay_media_type", -1)
-        if (mediaType < 0) throw IOException("缺少 carplay_media_type 参数")
-        val intent = Intent(intentAction)
-            .setPackage(pkg)
-            .putExtra("carplay_media_type", mediaType)
-        context.sendBroadcast(intent)
+        val audio = context.getSystemService(AudioManager::class.java)
+            ?: throw IOException("系统音频服务不可用")
+        val now = SystemClockProvider.now()
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
     private fun sendKeyEvent(key: Int) {
         if (key <= 0) throw IOException("非法按键参数：$key")
-        val now = System.currentTimeMillis()
+        val now = SystemClockProvider.now()
         synchronized(lastKeyAt) {
             val last = lastKeyAt[key] ?: 0L
             if (now - last < KEY_DEBOUNCE_MS) {
@@ -96,86 +85,23 @@ object CarToolsExecutor {
         }
     }
 
+    /** 把云端下发的 prefs 键值写入本 App 自己的 cartools SharedPreferences。 */
     private fun applyCartoolsPrefs(context: Context, updates: JSONObject) {
         if (updates.length() == 0) return
-        val installed = runCatching {
-            context.packageManager.getPackageInfo(CARTOOLS_PACKAGE, 0)
-        }.isSuccess
-        if (!installed) {
-            throw IOException("本机未安装车机匣（$CARTOOLS_PACKAGE），无法下发配置")
-        }
-
-        val read = runShell("cat $PREFS_PATH", asRoot = true)
-        val xmlText = if (read.exitCode == 0) read.output.trim() else ""
-        val doc = try {
-            val factory = DocumentBuilderFactory.newInstance()
-            val builder = factory.newDocumentBuilder()
-            if (xmlText.isBlank()) {
-                builder.newDocument().apply { appendChild(createElement("map")) }
-            } else {
-                builder.parse(ByteArrayInputStream(xmlText.toByteArray(Charsets.UTF_8)))
-            }
-        } catch (e: Exception) {
-            throw IOException("本机车机匣配置文件解析失败：${e.message ?: e.javaClass.simpleName}")
-        }
-
-        val root = doc.documentElement ?: throw IOException("车机匣配置文件缺少根节点")
-        val byName = mutableMapOf<String, Element>()
-        val children = root.childNodes
-        for (i in 0 until children.length) {
-            val node = children.item(i)
-            if (node is Element) {
-                val name = node.getAttribute("name")
-                if (name.isNotBlank()) byName[name] = node
-            }
-        }
-
+        val editor = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
         val keys = updates.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            val value = updates.get(key)
-            val (tag, text) = when (value) {
-                is Boolean -> "boolean" to value.toString()
-                is Number -> "int" to value.toInt().toString()
-                else -> "string" to value.toString()
+            when (val value = updates.get(key)) {
+                is Boolean -> editor.putBoolean(key, value)
+                is Number -> editor.putInt(key, value.toInt())
+                else -> editor.putString(key, value.toString())
             }
-            var node = byName[key]
-            if (node == null || node.tagName != tag) {
-                val fresh = doc.createElement(tag)
-                fresh.setAttribute("name", key)
-                if (node != null) {
-                    root.replaceChild(fresh, node)
-                } else {
-                    root.appendChild(fresh)
-                }
-                node = fresh
-                byName[key] = fresh
-            }
-            node.textContent = text
         }
-
-        val xmlOut = StringWriter().use { writer ->
-            val transformer = TransformerFactory.newInstance().newTransformer().apply {
-                setOutputProperty(OutputKeys.ENCODING, "utf-8")
-                setOutputProperty(OutputKeys.STANDALONE, "yes")
-                setOutputProperty(OutputKeys.INDENT, "no")
-            }
-            transformer.transform(DOMSource(doc), StreamResult(writer))
-            writer.toString()
-        }
-
-        val uidOut = runShell("stat -c %u /data/data/$CARTOOLS_PACKAGE", asRoot = true)
-        val uid = uidOut.output.trim().toIntOrNull() ?: 0
-        val b64 = Base64.encodeToString(xmlOut.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        val tmp = "$PREFS_DIR/.cartools.xml.tmp"
-        val cmd = "mkdir -p '$PREFS_DIR' && " +
-            "printf '%s' '$b64' | base64 -d > '$tmp' && " +
-            "chown $uid:$uid '$tmp' && chmod 660 '$tmp' && " +
-            "mv -f '$tmp' '$PREFS_PATH' && " +
-            "(restorecon '$PREFS_PATH' 2>/dev/null || true)"
-        val write = runShell(cmd, asRoot = true)
-        if (write.exitCode != 0) {
-            throw IOException("写入车机匣配置失败：${write.output.take(200).ifBlank { "exit=${write.exitCode}" }}")
+        if (!editor.commit()) {
+            throw IOException("写入本机 cartools 配置失败")
         }
     }
 
@@ -198,5 +124,9 @@ object CarToolsExecutor {
         }
         val output = process.inputStream.bufferedReader().use { it.readText() }
         return ShellResult(process.exitValue(), output)
+    }
+
+    private object SystemClockProvider {
+        fun now(): Long = android.os.SystemClock.uptimeMillis()
     }
 }

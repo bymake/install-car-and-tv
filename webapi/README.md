@@ -1,4 +1,4 @@
-# 车机匣云端 WebAPI
+# 内置 cartools 云端 WebAPI
 
 Python 3 标准库实现的云端/远程 HTTP API，**无第三方依赖**。它是**参数与配置中心**：
 
@@ -13,9 +13,9 @@ Python 3 标准库实现的云端/远程 HTTP API，**无第三方依赖**。它
 
 | action.type | 本地执行内容 |
 |---|---|
-| `media_broadcast` | 发送 `com.ts.cockpit.carplay.action.media` 广播（`carplay_media_type` 3=下一首 / 4=上一首） |
+| `media_key` | 本地调用 `AudioManager` 派发系统媒体键（下一首 / 上一首） |
 | `keyevent` | root 注入 `input keyevent 188/189`（本地 800ms 去抖） |
-| `apply_prefs` | root 更新 `/data/data/com.example.cartools/shared_prefs/cartools.xml` 对应配置项 |
+| `apply_prefs` | 写入本 App 自己的 SharedPreferences（`cartools.xml`），无需 root |
 
 无需长连接：App 每次点击/保存发一次 HTTP 请求，拿到 `action` 后在本地执行；后台保活由 App 内的前台服务与看门狗负责。
 
@@ -27,7 +27,7 @@ App 的「高级」页通过该服务登录、拉取状态并下发参数；服�
 
 - Python 3.8 及以上（只用标准库，无需 `pip install`）
 - **不需要 ADB、不需要服务器与车机同网段**，任何能提供 HTTP 服务的机器/云主机均可
-- 车机端安装本 App 与车机匣（`com.example.cartools`）；车机需有 root / `su` 才能执行 188/189 注入与写 `cartools.xml`
+- 车机端只需安装本 App：App 内置 cartools 即车机匣替代品，**不依赖外部 `com.example.cartools`**；写入本机配置无需 root，188/189 按键注入需要 root / `su`
 - 默认端口 `8090`
 
 ### 2. 获取代码
@@ -47,7 +47,7 @@ cd universal-installer-tv/webapi
   "port": 8090,
   "token_secret": "change-this-secret-to-a-long-random-string",
   "token_ttl_seconds": 28800,
-  "cartools_package": "com.example.cartools",
+
   "state_file": "state.json",
   "outside_temperature_stale_seconds": 300,
   "seat_heat_link": { "enabled": true, "threshold_c": 10.0 },
@@ -77,7 +77,6 @@ cd universal-installer-tv/webapi
 | `host` / `port` | 监听地址与端口；需要 App 远程访问时必须保持 `0.0.0.0` |
 | `token_secret` | 登录 Token 的 HMAC 密钥，**部署前务必改成足够长的随机字符串** |
 | `token_ttl_seconds` | Token 有效期（秒），默认 8 小时 |
-| `cartools_package` | 车机匣包名（App 下发广播时使用） |
 | `state_file` | 运行状态文件（配置、室外温度、联动阈值、最近设备上报），相对 `webapi/` 目录；运行时自动生成，不应提交到 Git |
 | `outside_temperature_stale_seconds` | 室外温度超过多少秒未更新视为过期（默认 300） |
 | `seat_heat_link` | 室外温度联动的初始开关与阈值 |
@@ -150,7 +149,7 @@ curl -X POST http://127.0.0.1:8090/api/wheel/media \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d "{\"direction\":\"next\"}"
-# => {"ok":true,"action":{"type":"media_broadcast","action":"com.ts.cockpit.carplay.action.media","direction":"next","carplay_media_type":3,"package":"com.example.cartools"},"message":"已下发媒体键参数：next"}
+# => {"ok":true,"action":{"type":"media_key","direction":"next","carplay_media_type":3},"message":"已下发媒体键参数：next"}
 ```
 
 然后在 App「高级」页填写 `http://<服务器IP>:8090` 与账号密码登录；登录成功后页面会先上报本机设备状态，再拉取配置并显示功能面板。
@@ -179,8 +178,7 @@ App 关于页会调用 `GET /api/app/version?versionCode=<本机版本>`，发�
 | App 提示“无法连接 API 服务” | 确认服务已启动、`host=0.0.0.0`、端口防火墙已放行，车机可访问 `http://服务器IP:8090/api/health` |
 | 端口被占用 | Windows：`netstat -ano \| findstr 8090` 找到 PID 后结束进程；Linux：`ss -lntp \| grep 8090` |
 | 登录成功但功能报 403 无权限 | 检查 `config.json` 的 `users[].features` 是否包含对应功能 |
-| 接口返回 action 成功但车机无动作 | 检查车机 root / `su` 是否可用；功能 7/9 写配置需要 `uid=0`；车机是否安装车机匣 |
-| 提示“本机未安装车机匣” | 车机安装 `com.example.cartools` 后重试 |
+| 接口返回 action 成功但车机无动作 | 188/189 注入需要车机 root / `su` 可用；其余动作（媒体键、写本机 cartools 配置）不依赖外部应用 |
 | 修改 `config.json` 不生效 | 配置只在启动时读取，修改后需重启服务 |
 
 ## 鉴权
@@ -209,7 +207,7 @@ curl http://127.0.0.1:8090/api/me \
 | POST | `/api/logout` | 是 | 注销当前 token |
 | GET | `/api/me` | 是 | 当前用户/权限 |
 | GET | `/api/device/status` | 是 | 读取最近一次 App 上报的设备状态 |
-| POST | `/api/device/status` | 是 | App 上报本机状态（model/android/root/cartools_installed/accessibility_services） |
+| POST | `/api/device/status` | 是 | App 上报本机状态（model/android/root/cartools_ready/accessibility_services） |
 | POST | `/api/wheel/media` | 是（`wheel_media`） | 功能 6：返回下一首/上一首 action |
 | POST | `/api/wheel/shortcut` | 是（`wheel_shortcut`） | 功能 6：返回 188/189 按键 action |
 | GET/PUT | `/api/wheel/config` | 是（PUT 需 `wheel_media`） | 功能 6：方向盘开关与目标；PUT 返回 `apply_prefs` action |
@@ -222,7 +220,7 @@ curl http://127.0.0.1:8090/api/me \
 
 ## 配置与 `cartools.xml` 映射
 
-配置保存在云端 `state.json` 的 `configs` 下；`GET .../config` 返回当前 prefs 映射，`PUT .../config` 校验并保存后返回 `action: apply_prefs`，`updates` 里**只含本次变更的 prefs 键**，由 App 在本地写入车机匣 `cartools.xml`。
+配置保存在云端 `state.json` 的 `configs` 下；`GET .../config` 返回当前 prefs 映射，`PUT .../config` 校验并保存后返回 `action: apply_prefs`，`updates` 里**只含本次变更的 prefs 键**，由 App 写入**本 App 自己**的 `shared_prefs/cartools.xml`（内置 cartools 配置，不需要外部车机匣、不需要 root、无需重启）。
 
 | 接口字段 | prefs 键 | 类型/取值 |
 |---|---|---|
@@ -255,17 +253,15 @@ curl -X POST http://127.0.0.1:8090/api/wheel/media \
 {
   "ok": true,
   "action": {
-    "type": "media_broadcast",
-    "action": "com.ts.cockpit.carplay.action.media",
+    "type": "media_key",
     "direction": "next",
-    "carplay_media_type": 3,
-    "package": "com.example.cartools"
+    "carplay_media_type": 3
   },
   "message": "已下发媒体键参数：next"
 }
 ```
 
-由本地 App 调 `sendBroadcast(Intent(action).setPackage(pkg).putExtra("carplay_media_type", 3))`。
+由本地 App 内置 cartools 执行器调用 `AudioManager.dispatchMediaKeyEvent(KEYCODE_MEDIA_NEXT / KEYCODE_MEDIA_PREVIOUS)`，不依赖外部包。
 
 快捷键：
 
@@ -346,10 +342,10 @@ curl http://127.0.0.1:8090/api/seat-heat/link \
 ```bash
 curl -X POST http://127.0.0.1:8090/api/device/status \
   -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  -d '{"state":"device","model":"车机型号","android":"12","root":true,"cartools_installed":true,"accessibility_services":"..."}'
+  -d '{"state":"device","model":"车机型号","android":"12","root":true,"cartools_ready":true,"accessibility_services":"..."}'
 ```
 
-App 打开高级页刷新时会自动探测本机（型号、Android 版本、root 可用性、车机匣安装状态、无障碍服务）并上报，随后读取最新状态。
+App 打开高级页刷新时会自动探测本机（型号、Android 版本、root 可用性、内置 cartools 就绪状态、无障碍服务）并上报，随后读取最新状态。
 
 ## App 版本与更新
 
@@ -367,7 +363,7 @@ curl "http://127.0.0.1:8090/api/app/version?versionCode=2028"
 
 ## 本地执行要求（车机端）
 
-- 功能 6 媒体键：向 `com.example.cartools` 发送 `com.ts.cockpit.carplay.action.media` 广播。
-- 功能 6 快捷键：需要车机 root / `su`，由 App 执行 `input keyevent 188/189`（本地 800ms 去抖）。
-- 功能 7/9 配置：需要车机 root / `su` 与已安装车机匣；App 写入 `cartools.xml` 后车机匣需重启应用重新加载配置（接口返回 `restart_required: true`）。
-- 真实的车窗/空调/座椅 Binder 动作由车机上的车机匣服务执行；云端 WebAPI 只负责鉴权、权限、配置与参数下发。
+- 功能 6 媒体键：本 App 内置执行器通过 `AudioManager` 派发系统媒体上一首/下一首按键事件。
+- 功能 6 快捷键：需要车机 root / `su`，由 App 本地执行 `input keyevent 188/189`（本地 800ms 去抖）。
+- 功能 7/9 配置：App 把 prefs 键值写入本 App 自己的 SharedPreferences（`/data/data/app.pwhs.universalinstaller/shared_prefs/cartools.xml`），无需 root、无需重启，不依赖外部车机匣。
+- 本 App 即车机匣替代品：真实车控在 App 本地内置 cartools 模块执行；云端 WebAPI 只负责鉴权、权限、配置与参数下发。

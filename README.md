@@ -263,7 +263,7 @@ bundle exec fastlane bump_version version_name:"2.0"
 
 这个分支包含车机控制用的云端/远程 WebAPI（`webapi/`，Python 3 标准库，无第三方依赖），作为**参数与配置中心**：负责 App「高级」页的登录鉴权、功能权限、配置保存、室外温度联动、设备状态记录、App 版本检查与更新包分发。
 
-**服务端不安装 ADB、不接触车机**：控制类接口只返回动作描述（`action`），由本地 APK 在车机上拼装并执行（发送媒体广播、注入 188/189 按键、写入车机匣 `cartools.xml`），执行结果与设备状态由 App 上报。
+**服务端不安装 ADB、不接触车机**：控制类接口只返回动作描述（`action`），由本地 APK 内置的 cartools 模块在车机上拼装并执行（派发媒体按键、注入 188/189 按键、写入本 App 自己的 `cartools.xml`），执行结果与设备状态由 App 上报。**本 App 即车机匣替代品，不依赖外部 `com.example.cartools`。**
 
 快速启动：
 
