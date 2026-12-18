@@ -45,10 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -1073,7 +1076,13 @@ private fun AdvChip(
     }
 }
 
-/** 3D 滑动开关：轨道颜色渐变、滑块弹簧位移并绕 Y 轴翻转，尺寸与正文相当。 */
+/**
+ * 实体感滑动开关：
+ * - 配色沿用设置页：开=primary/onPrimary，关=surfaceVariant/onSurfaceVariant
+ * - 轨道三段纵向渐变 + 内阴影/底部反光；滑块三层渐变 + 顶部高光 + 投影
+ * - 位移用带回弹的弹簧，按压时滑块横向拉长并反向收缩，保持贴边不越界
+ * - 滑块在轨道内垂直居中（上下各 2dp），左右各留 2dp
+ */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AdvSwitch(
@@ -1081,51 +1090,147 @@ private fun AdvSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-        animationSpec = tween(240),
-        label = "advSwitchTrack",
+    val cs = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    val trackTop by animateColorAsState(
+        targetValue = if (checked) lerp(cs.primary, Color.White, 0.16f)
+        else lerp(cs.surfaceVariant, Color.White, 0.20f),
+        animationSpec = tween(260),
+        label = "advSwitchTrackTop",
     )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.surface,
-        animationSpec = tween(240),
-        label = "advSwitchThumb",
+    val trackMid by animateColorAsState(
+        targetValue = if (checked) cs.primary else cs.surfaceVariant,
+        animationSpec = tween(260),
+        label = "advSwitchTrackMid",
     )
+    val trackBottom by animateColorAsState(
+        targetValue = if (checked) lerp(cs.primary, Color.Black, 0.10f)
+        else lerp(cs.surfaceVariant, Color.Black, 0.07f),
+        animationSpec = tween(260),
+        label = "advSwitchTrackBottom",
+    )
+    val trackBorder by animateColorAsState(
+        targetValue = if (checked) lerp(cs.primary, Color.Black, 0.26f).copy(alpha = 0.55f)
+        else cs.onSurface.copy(alpha = 0.12f),
+        animationSpec = tween(260),
+        label = "advSwitchTrackBorder",
+    )
+    val thumbTop by animateColorAsState(
+        targetValue = if (checked) cs.onPrimary
+        else lerp(cs.onSurfaceVariant, Color.White, 0.24f),
+        animationSpec = tween(220),
+        label = "advSwitchThumbTop",
+    )
+    val thumbMid by animateColorAsState(
+        targetValue = if (checked) lerp(cs.onPrimary, Color.Black, 0.025f)
+        else cs.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "advSwitchThumbMid",
+    )
+    val thumbBottom by animateColorAsState(
+        targetValue = if (checked) lerp(cs.onPrimary, Color.Black, 0.10f)
+        else lerp(cs.onSurfaceVariant, Color.Black, 0.12f),
+        animationSpec = tween(220),
+        label = "advSwitchThumbBottom",
+    )
+    val trackInset by animateColorAsState(
+        targetValue = if (checked) Color.Black.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f),
+        animationSpec = tween(260),
+        label = "advSwitchInset",
+    )
+    val trackGloss by animateColorAsState(
+        targetValue = if (checked) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.42f),
+        animationSpec = tween(260),
+        label = "advSwitchGloss",
+    )
+
+    // 轨道 30×17，滑块 13×13，上下各留 2dp 居中；开启时右移 15dp（右侧也留 2dp）
     val offset by animateDpAsState(
-        targetValue = if (checked) 15.dp else 2.dp,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        targetValue = when {
+            pressed && checked -> 11.dp
+            checked -> 15.dp
+            else -> 2.dp
+        },
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 500f),
         label = "advSwitchOffset",
     )
-    val spin by animateFloatAsState(
-        targetValue = if (checked) 360f else 0f,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
-        label = "advSwitchSpin",
+    val thumbWidth by animateDpAsState(
+        targetValue = if (pressed) 17.dp else 13.dp,
+        animationSpec = tween(durationMillis = 150),
+        label = "advSwitchWidth",
     )
-    val interaction = remember { MutableInteractionSource() }
+    val thumbElevation by animateDpAsState(
+        targetValue = if (pressed) 4.dp else 2.5.dp,
+        animationSpec = tween(180),
+        label = "advSwitchElevation",
+    )
+
     Box(
         modifier = modifier
             .width(30.dp)
             .height(17.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(trackColor)
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(9.dp))
             .clickable(interactionSource = interaction, indication = null) {
                 onCheckedChange(!checked)
             },
     ) {
+        // 轨道渐变
         Box(
             modifier = Modifier
-                .offset(x = offset, y = 1.dp)
-                .size(13.dp)
-                .graphicsLayer {
-                    rotationY = spin
-                    shadowElevation = 4f
-                    shape = CircleShape
-                    clip = false
-                }
-                .background(thumbColor, CircleShape),
+                .matchParentSize()
+                .clip(RoundedCornerShape(9.dp))
+                .background(Brush.verticalGradient(listOf(trackTop, trackMid, trackBottom)))
+                .border(1.dp, trackBorder, RoundedCornerShape(9.dp)),
         )
+        // 内阴影 + 底部反光
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(RoundedCornerShape(9.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to trackInset,
+                            0.42f to Color.Transparent,
+                            0.78f to Color.Transparent,
+                            1f to trackGloss,
+                        ),
+                    ),
+                ),
+        )
+        // 滑块
+        Box(
+            modifier = Modifier
+                .offset(x = offset, y = 2.dp)
+                .width(thumbWidth)
+                .height(13.dp)
+                .shadow(
+                    elevation = thumbElevation,
+                    shape = RoundedCornerShape(9.dp),
+                    clip = false,
+                )
+                .clip(RoundedCornerShape(9.dp))
+                .background(Brush.verticalGradient(listOf(thumbTop, thumbMid, thumbBottom)))
+                .border(0.5.dp, Color.White.copy(alpha = if (checked) 0.85f else 0.35f), RoundedCornerShape(9.dp)),
+        ) {
+            // 顶部椭圆高光
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 1.6.dp)
+                    .width(8.dp)
+                    .height(3.4.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (checked) 0.95f else 0.55f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+        }
     }
 }
