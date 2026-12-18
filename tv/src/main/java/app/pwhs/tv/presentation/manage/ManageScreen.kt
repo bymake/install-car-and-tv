@@ -445,11 +445,37 @@ fun ManageScreen(
     }
 
     if (compact) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            listPane(Modifier.weight(1.25f).fillMaxWidth())
-            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)))
-            detailPane(Modifier.weight(1f).fillMaxWidth())
-        }
+        CompactManagePane(
+            uiState = uiState,
+            selected = focusedApp,
+            firstRowFocus = firstRowFocus,
+            onSelect = { focusedApp = it },
+            onSearch = { viewModel.setSearchQuery(it) },
+            onFilter = { viewModel.setFilter(it) },
+            onSort = { viewModel.setSortBy(it) },
+            onOpen = { app ->
+                runCatching {
+                    context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { context.startActivity(it) }
+                }
+            },
+            onForceStop = { viewModel.forceStop(it) },
+            onToggleEnabled = { app -> viewModel.setEnabled(app, !app.enabled) },
+            onClearData = { confirm = ConfirmAction.ClearData(it) },
+            onUninstall = { app ->
+                if (uiState.rootAvailable) confirm = ConfirmAction.Uninstall(app)
+                else uninstallLauncher.launch(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")))
+            },
+            onExtract = { app -> viewModel.extractApp(app.packageName, app.appName) },
+            onAppSettings = { app ->
+                runCatching {
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${app.packageName}")
+                        }
+                    )
+                }
+            },
+        )
     } else {
         Row(modifier = Modifier.fillMaxSize()) {
             listPane(Modifier.weight(1.1f).fillMaxHeight())
