@@ -1,6 +1,7 @@
 package app.pwhs.tv.presentation.advanced
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -966,7 +967,9 @@ private fun CompactField(
     }
 }
 
-/** 高级页专用小号按钮：与正文同高，按压时带 3D 倾斜 + 缩放回弹。 */
+private val AppleBtnEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+
+/** 高级页专用小号按钮：参考 Apple 按钮的纵向渐变、内高光、投影与按压内凹效果，配色沿用主题。 */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AdvButton(
@@ -981,26 +984,49 @@ private fun AdvButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    val cs = MaterialTheme.colorScheme
+
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 760f),
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = tween(durationMillis = 180, easing = AppleBtnEase),
         label = "advBtnScale",
     )
-    val tilt by animateFloatAsState(
-        targetValue = if (pressed) 7f else 0f,
-        animationSpec = tween(110),
-        label = "advBtnTilt",
+    val pressShift by animateDpAsState(
+        targetValue = if (pressed) 1.dp else 0.dp,
+        animationSpec = tween(durationMillis = 180, easing = AppleBtnEase),
+        label = "advBtnShift",
     )
-    val bg = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
-        primary -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val shadowElevation by animateDpAsState(
+        targetValue = when {
+            !enabled -> 0.dp
+            pressed -> 0.8.dp
+            primary -> 2.5.dp
+            else -> 1.dp
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "advBtnShadow",
+    )
+
+    val neutralBase = lerp(cs.surfaceVariant, cs.surface, 0.45f)
+    val bgMid = if (primary) cs.primary else neutralBase
+    val bgTop = if (primary) lerp(cs.primary, Color.White, 0.22f)
+    else lerp(neutralBase, Color.White, 0.55f)
+    val bgBottom = if (primary) lerp(cs.primary, Color.Black, 0.12f)
+    else lerp(neutralBase, Color.Black, 0.07f)
+    val borderColor = if (primary) Color.White.copy(alpha = 0.24f)
+    else cs.onSurface.copy(alpha = 0.08f)
+    val innerTop = when {
+        pressed -> Color.White.copy(alpha = if (primary) 0.08f else 0.12f)
+        primary -> Color.White.copy(alpha = 0.26f)
+        else -> Color.White.copy(alpha = 0.22f)
     }
-    val fg = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-        primary -> MaterialTheme.colorScheme.onPrimary
-        else -> MaterialTheme.colorScheme.onSurface
+    val innerBottom = when {
+        pressed -> Color.Black.copy(alpha = if (primary) 0.22f else 0.10f)
+        primary -> Color.Black.copy(alpha = 0.10f)
+        else -> Color.Black.copy(alpha = 0.06f)
     }
+    val fg = if (primary) cs.onPrimary else cs.onSurface
     Box(
         modifier = modifier
             .heightIn(min = 26.dp)
@@ -1008,15 +1034,13 @@ private fun AdvButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                rotationX = tilt
-                cameraDistance = 12f * density
+                translationY = pressShift.toPx()
+                alpha = if (enabled) 1f else 0.45f
             }
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .then(
-                if (primary) Modifier
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), RoundedCornerShape(10.dp))
-            )
+            .shadow(elevation = shadowElevation, shape = shape, clip = false)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(bgTop, bgMid, bgBottom)))
+            .border(1.dp, borderColor, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1025,6 +1049,21 @@ private fun AdvButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
+        // 顶部高光 / 底部内阴影，按压时翻转成内凹质感
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to innerTop,
+                            0.42f to Color.Transparent,
+                            0.72f to Color.Transparent,
+                            1f to innerBottom,
+                        ),
+                    ),
+                ),
+        )
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
