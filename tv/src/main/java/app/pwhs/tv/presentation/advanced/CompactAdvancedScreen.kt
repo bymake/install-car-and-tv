@@ -466,7 +466,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                         "室外温度已上报：${v}°C"
                                     }
                                 }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(0.5f).padding(top = 16.dp))
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f).padding(top = 16.dp))
                         }
                         Spacer(Modifier.height(8.dp))
                         SwitchRow("室外温度联动", tempLinkEnabled) { tempLinkEnabled = it }
@@ -492,7 +492,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                         "温度联动已保存"
                                     }
                                 }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(0.8f).padding(top = 16.dp))
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f).padding(top = 16.dp))
                         }
                         Spacer(Modifier.height(8.dp))
                         SwitchRow("转速联动座椅加热", engineHeatEnabled) { engineHeatEnabled = it }
