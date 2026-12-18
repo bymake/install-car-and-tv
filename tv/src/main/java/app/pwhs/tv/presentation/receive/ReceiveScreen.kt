@@ -222,10 +222,10 @@ fun ReceiveScreen(
         ) {
             Text(
                 stringResource(R.string.tv_app_tab_install),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 19.sp, lineHeight = 23.sp),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 12.dp, bottom = 10.dp)
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
             )
             Row(
                 modifier = Modifier
