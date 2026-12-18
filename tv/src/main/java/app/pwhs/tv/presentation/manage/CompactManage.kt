@@ -2,6 +2,12 @@ package app.pwhs.tv.presentation.manage
 
 import android.os.Environment
 import android.os.StatFs
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +39,11 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -197,18 +207,31 @@ internal fun CompactManagePane(
             }
         }
 
-        if (selected != null && !uiState.isLoading) {
-            CompactDetailSheet(
-                app = selected,
-                rootAvailable = uiState.rootAvailable,
-                onOpen = { onOpen(selected) },
-                onForceStop = { onForceStop(selected) },
-                onToggleEnabled = { onToggleEnabled(selected) },
-                onClearData = { onClearData(selected) },
-                onUninstall = { onUninstall(selected) },
-                onExtract = { onExtract(selected) },
-                onAppSettings = { onAppSettings(selected) },
-            )
+        // Keep the last selected app while the exit animation plays, so the sheet can slide away
+        // instead of vanishing in one frame.
+        var lastSheetApp by remember { mutableStateOf<InstalledApp?>(null) }
+        SideEffect { if (selected != null) lastSheetApp = selected }
+        val sheetApp = selected ?: lastSheetApp
+        AnimatedVisibility(
+            visible = selected != null && !uiState.isLoading,
+            enter = expandVertically(animationSpec = tween(220), expandFrom = Alignment.Bottom) +
+                fadeIn(animationSpec = tween(180)),
+            exit = shrinkVertically(animationSpec = tween(180), shrinkTowards = Alignment.Bottom) +
+                fadeOut(animationSpec = tween(120)),
+        ) {
+            if (sheetApp != null) {
+                CompactDetailSheet(
+                    app = sheetApp,
+                    rootAvailable = uiState.rootAvailable,
+                    onOpen = { onOpen(sheetApp) },
+                    onForceStop = { onForceStop(sheetApp) },
+                    onToggleEnabled = { onToggleEnabled(sheetApp) },
+                    onClearData = { onClearData(sheetApp) },
+                    onUninstall = { onUninstall(sheetApp) },
+                    onExtract = { onExtract(sheetApp) },
+                    onAppSettings = { onAppSettings(sheetApp) },
+                )
+            }
         }
     }
 }
