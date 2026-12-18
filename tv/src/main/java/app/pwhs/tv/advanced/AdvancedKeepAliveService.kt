@@ -1,0 +1,187 @@
+package app.pwhs.tv.advanced
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import app.pwhs.tv.MainActivity
+import app.pwhs.tv.R
+
+/**
+ * 第 2 层：前台服务常驻（高级页“后台保活”的载体）。
+ * 读取 SharedPreferences 中的 API 地址/登录态，周期性验证会话与设备连接状态，
+ * 并注册第 3 层看门狗；进程被杀后 START_STICKY 重建。
+ */
+class AdvancedKeepAliveService : Service() {
+
+    private lateinit var workerThread: HandlerThread
+    private lateinit var handler: Handler
+    private var lastNotificationText = ""
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!AdvancedPrefs.anyEnabled(this@AdvancedKeepAliveService)) {
+                stopSelf()
+                return
+            }
+            syncOnce()
+            if (::handler.isInitialized) {
+                handler.postDelayed(this, SYNC_INTERVAL_MS)
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        startForegroundCompat(buildNotification("后台保活运行中"))
+        workerThread = HandlerThread("advanced-keepalive").apply { start() }
+        handler = Handler(workerThread.looper)
+        scheduleWatchdog()
+        handler.post(tick)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!AdvancedPrefs.anyEnabled(this)) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startForegroundCompat(buildNotification(lastNotificationText.ifBlank { "后台保活运行中" }))
+        scheduleWatchdog()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        if (::handler.isInitialized) handler.removeCallbacksAndMessages(null)
+        if (::workerThread.isInitialized) workerThread.quitSafely()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun syncOnce() {
+        val base = AdvancedPrefs.baseUrl(this)
+        val token = AdvancedPrefs.token(this)
+        if (token.isBlank()) {
+            updateStatus("未登录，等待高级页配置")
+            return
+        }
+        try {
+            val api = AdvancedApi(base, token)
+            val me = api.me()
+            val device = api.deviceStatus().optJSONObject("device")
+            val state = device?.optString("state").orEmpty().ifBlank { "unknown" }
+            val status = "已连接 · $state"
+            AdvancedPrefs.saveSyncStatus(this, status)
+            updateStatus("后台保活 · ${me.optString("username", "")} · $status")
+        } catch (e: Exception) {
+            val msg = e.message ?: "连接失败"
+            AdvancedPrefs.saveSyncStatus(this, "连接失败：$msg")
+            updateStatus("后台保活 · 连接失败：$msg")
+        }
+    }
+
+    private fun updateStatus(text: String) {
+        if (text == lastNotificationText) return
+        lastNotificationText = text
+        val nm = getSystemService(NotificationManager::class.java)
+        nm?.notify(NOTIFICATION_ID, buildNotification(text))
+    }
+
+    private fun scheduleWatchdog() {
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        val intent = Intent(this, AdvancedWatchdogReceiver::class.java).setAction(ACTION_WATCHDOG)
+        val pi = PendingIntent.getBroadcast(
+            this,
+            WATCHDOG_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val triggerAt = SystemClock.elapsedRealtime() + WATCHDOG_INTERVAL_MS
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+        }
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "高级后台保活",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "保持与本地功能 API 的连接与配置同步"
+                setShowBadge(false)
+            }
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_advanced)
+            .setContentTitle("通用安装 · 后台保活")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(open)
+            .build()
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "advanced_keepalive"
+        const val NOTIFICATION_ID = 2401
+        const val ACTION_WATCHDOG = "app.pwhs.tv.advanced.WATCHDOG"
+        const val WATCHDOG_REQUEST_CODE = 2402
+        const val SYNC_INTERVAL_MS = 60_000L
+        const val WATCHDOG_INTERVAL_MS = 10 * 60_000L
+
+        fun start(ctx: Context) {
+            val intent = Intent(ctx, AdvancedKeepAliveService::class.java)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ctx.startForegroundService(intent)
+                } else {
+                    ctx.startService(intent)
+                }
+            }
+        }
+
+        fun stop(ctx: Context) {
+            runCatching { ctx.stopService(Intent(ctx, AdvancedKeepAliveService::class.java)) }
+        }
+    }
+}

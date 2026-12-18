@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
 import androidx.tv.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -70,11 +71,15 @@ import app.pwhs.core.data.local.dataStore
 import app.pwhs.core.domain.AppThemePreset
 import app.pwhs.core.domain.ThemeMode
 import app.pwhs.core.util.RootShell
+import app.pwhs.tv.advanced.AdvancedPrefs
+import app.pwhs.tv.advanced.AppUpdater
 import app.pwhs.tv.ui.theme.accentSwatchColor
 import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.ui.components.TouchSwitch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val REPO_URL = "极致玩家俱乐部 重构 QQ 133205"
 
@@ -103,6 +108,16 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
     }
+    val versionCode = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        }.getOrNull() ?: 0L
+    }
+    var updateInfo by remember { mutableStateOf<AppUpdater.VersionInfo?>(null) }
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateDownloading by remember { mutableStateOf(false) }
+    var updateProgress by remember { mutableStateOf(0) }
+    var updateMessage by remember { mutableStateOf("") }
 
     val themeModeName by context.dataStore.data
         .map { it[stringPreferencesKey("theme_mode")] ?: ThemeMode.System.name }
@@ -113,6 +128,26 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         .collectAsState(initial = AppThemePreset.Orange.name)
 
     val compact = app.pwhs.tv.LocalTvCompactLayout.current
+
+    // 版本 API 只在竖屏紧凑版检查，TV 版保持原样
+    LaunchedEffect(compact) {
+        if (!compact) return@LaunchedEffect
+        updateChecking = true
+        val res = withContext(Dispatchers.IO) {
+            runCatching {
+                AppUpdater.checkVersion(
+                    AdvancedPrefs.baseUrl(context),
+                    context.packageName,
+                    versionCode,
+                )
+            }
+        }
+        updateChecking = false
+        val info = res.getOrNull()
+        if (info != null && AppUpdater.isNewer(info, versionCode)) {
+            updateInfo = info
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -342,6 +377,78 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
+                        }
+                        if (compact) {
+                            val info = updateInfo
+                            when {
+                                updateDownloading -> Text(
+                                    "正在下载更新 ${updateProgress}%",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 3.dp),
+                                )
+                                info != null -> Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                ) {
+                                    Text(
+                                        "发现新版本 ${info.versionName}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TouchBox(
+                                        onClick = {
+                                            if (updateDownloading) return@TouchBox
+                                            updateDownloading = true
+                                            updateProgress = 0
+                                            updateMessage = ""
+                                            scope.launch {
+                                                val res = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        AppUpdater.downloadApk(context, info.downloadUrl) { p ->
+                                                            updateProgress = p
+                                                        }
+                                                    }
+                                                }
+                                                updateDownloading = false
+                                                val file = res.getOrNull()
+                                                if (file != null) {
+                                                    val opened = AppUpdater.installApk(context, file)
+                                                    updateMessage = if (opened) "" else "请允许安装未知应用后重新点击更新"
+                                                } else {
+                                                    updateMessage = "下载失败：${res.exceptionOrNull()?.message}"
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.height(24.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        backgroundColor = MaterialTheme.colorScheme.primary,
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "更新",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                        )
+                                    }
+                                }
+                                updateMessage.isNotBlank() -> Text(
+                                    updateMessage,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 3.dp),
+                                )
+                                updateChecking -> Text(
+                                    "检查更新中…",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
                         }
                     }
                 }
