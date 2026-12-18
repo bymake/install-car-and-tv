@@ -27,7 +27,7 @@ App 的「高级」页通过该服务登录、拉取状态并下发参数；服�
 
 - Python 3.8 及以上（只用标准库，无需 `pip install`）
 - **不需要 ADB、不需要服务器与车机同网段**，任何能提供 HTTP 服务的机器/云主机均可
-- 车机端只需安装本 App：App 内置 cartools 即车机匣替代品，**不依赖外部 `com.example.cartools`**；写入本机配置无需 root，188/189 按键注入需要 root / `su`
+- 车机端只需安装本 App；写入本机配置无需 root，188/189 按键注入需要 root / `su`
 - 默认端口 `8090`
 
 ### 2. 获取代码
@@ -220,7 +220,7 @@ curl http://127.0.0.1:8090/api/me \
 
 ## 配置与 `cartools.xml` 映射
 
-配置保存在云端 `state.json` 的 `configs` 下；`GET .../config` 返回当前 prefs 映射，`PUT .../config` 校验并保存后返回 `action: apply_prefs`，`updates` 里**只含本次变更的 prefs 键**，由 App 写入**本 App 自己**的 `shared_prefs/cartools.xml`（内置 cartools 配置，不需要外部车机匣、不需要 root、无需重启）。
+配置保存在云端 `state.json` 的 `configs` 下；`GET .../config` 返回当前 prefs 映射，`PUT .../config` 校验并保存后返回 `action: apply_prefs`，`updates` 里**只含本次变更的 prefs 键**，由 App 写入**本 App 自己**的 `shared_prefs/cartools.xml`（内置 cartools 配置，无需 root、无需重启）。
 
 | 接口字段 | prefs 键 | 类型/取值 |
 |---|---|---|
@@ -365,5 +365,5 @@ curl "http://127.0.0.1:8090/api/app/version?versionCode=2028"
 
 - 功能 6 媒体键：本 App 内置执行器通过 `AudioManager` 派发系统媒体上一首/下一首按键事件。
 - 功能 6 快捷键：需要车机 root / `su`，由 App 本地执行 `input keyevent 188/189`（本地 800ms 去抖）。
-- 功能 7/9 配置：App 把 prefs 键值写入本 App 自己的 SharedPreferences（`/data/data/app.pwhs.universalinstaller/shared_prefs/cartools.xml`），无需 root、无需重启，不依赖外部车机匣。
-- 本 App 即车机匣替代品：真实车控在 App 本地内置 cartools 模块执行；云端 WebAPI 只负责鉴权、权限、配置与参数下发。
+- 功能 7/9 配置：App 把 prefs 键值写入本 App 自己的 SharedPreferences（`/data/data/app.pwhs.universalinstaller/shared_prefs/cartools.xml`），无需 root、无需重启。
+- 真实车控在 App 本地 cartools 模块执行；云端 WebAPI 只负责鉴权、权限、配置与参数下发。

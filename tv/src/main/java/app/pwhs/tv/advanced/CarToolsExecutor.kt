@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 /**
  * 本地执行器：远程 API 只返回“关键参数 action”，由本 APK 内置的 cartools 能力在车机上拼装并执行。
  *
- * 本 APK 就是车机匣的替代品，不依赖外部 com.example.cartools：
+ * 本 APK 内置 cartools 模块：
  *  - media_key：本地调用 AudioManager 派发媒体按键（上一首/下一首）
  *  - keyevent：本地注入 188 / 189 按键（root，带 800ms 去抖）
  *  - apply_prefs：写入本 App 自己的 SharedPreferences（cartools.xml），无需 root、不碰别的应用
@@ -51,7 +51,7 @@ object CarToolsExecutor {
             .put("model", Build.MODEL.orEmpty())
             .put("android", Build.VERSION.RELEASE.orEmpty())
             .put("root", hasRoot())
-            // 本 App 内置 cartools，不再依赖外部车机匣应用
+            // 本 App 内置 cartools
             .put("cartools_ready", true)
             .put("accessibility_services", accessibility)
     }
