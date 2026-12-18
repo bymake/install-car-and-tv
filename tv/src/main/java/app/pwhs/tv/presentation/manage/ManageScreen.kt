@@ -80,6 +80,10 @@ import app.pwhs.core.domain.InstalledApp
 import app.pwhs.tv.R
 import app.pwhs.tv.formatSize
 import app.pwhs.tv.rememberAppIcon
+import app.pwhs.tv.ui.components.TouchBox
+import app.pwhs.tv.ui.components.TouchButton
+import app.pwhs.tv.ui.components.TouchChip
+import app.pwhs.tv.LocalTvCompactLayout
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -147,7 +151,7 @@ fun ManageScreen(
     }
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+    val compact = LocalTvCompactLayout.current
 
     val listPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Column(
@@ -159,10 +163,10 @@ fun ManageScreen(
                 )
         ) {
             Text(
-                text = stringResource(R.string.tv_manage_title),
+                text = if (compact) stringResource(R.string.tv_nav_manage) else stringResource(R.string.tv_manage_title),
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
 
             Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
@@ -176,11 +180,11 @@ fun ManageScreen(
                 OutlinedTextField(
                     value = uiState.searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    modifier = Modifier.weight(1f).height(60.dp),
-                    textStyle = MaterialTheme.typography.titleSmall,
-                    placeholder = { Text(stringResource(R.string.tv_manage_search_placeholder), style = MaterialTheme.typography.titleSmall) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(if (compact) 50.dp else 60.dp),
+                    textStyle = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
+                    placeholder = { Text(stringResource(R.string.tv_manage_search_placeholder), style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(if (compact) 20.dp else 24.dp)) },
+                    shape = RoundedCornerShape(if (compact) 14.dp else 12.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         // Filled + primary-tinted on focus so the field reads as active at 3m,
@@ -200,6 +204,19 @@ fun ManageScreen(
             
             Spacer(Modifier.height(12.dp))
             
+            if (compact) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TouchChip(label = stringResource(R.string.tv_manage_filter_user), selected = uiState.filter == AppFilter.User, onClick = { viewModel.setFilter(AppFilter.User) })
+                    TouchChip(label = stringResource(R.string.tv_manage_filter_system), selected = uiState.filter == AppFilter.System, onClick = { viewModel.setFilter(AppFilter.System) })
+                    TouchChip(label = stringResource(R.string.tv_manage_filter_disabled), selected = uiState.filter == AppFilter.Disabled, onClick = { viewModel.setFilter(AppFilter.Disabled) })
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TouchChip(label = stringResource(R.string.tv_manage_sort_name), selected = uiState.sortBy == SortBy.Name, onClick = { viewModel.setSortBy(SortBy.Name) })
+                    TouchChip(label = stringResource(R.string.tv_manage_sort_size), selected = uiState.sortBy == SortBy.Size, onClick = { viewModel.setSortBy(SortBy.Size) })
+                    TouchChip(label = stringResource(R.string.tv_manage_sort_date), selected = uiState.sortBy == SortBy.Date, onClick = { viewModel.setSortBy(SortBy.Date) })
+                }
+            } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallFilterChip(
                     selected = uiState.filter == AppFilter.User,
@@ -219,7 +236,7 @@ fun ManageScreen(
             }
 
             Spacer(Modifier.height(12.dp))
-            
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallFilterChip(
                     selected = uiState.sortBy == SortBy.Name,
@@ -237,6 +254,7 @@ fun ManageScreen(
                     onClick = { viewModel.setSortBy(SortBy.Date) }
                 )
             }
+            }
 
             Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
 
@@ -248,8 +266,8 @@ fun ManageScreen(
                     .fillMaxSize()
                     .focusRestorer()
                     .focusGroup(),
-                contentPadding = PaddingValues(bottom = if (compact) 24.dp else 64.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                contentPadding = PaddingValues(bottom = if (compact) 16.dp else 64.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 4.dp)
             ) {
                 if (uiState.isLoading) {
                     items(8) { LoadingRow() }
@@ -428,8 +446,8 @@ fun ManageScreen(
 
     if (compact) {
         Column(modifier = Modifier.fillMaxSize()) {
-            listPane(Modifier.weight(1.65f).fillMaxWidth())
-            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)))
+            listPane(Modifier.weight(1.25f).fillMaxWidth())
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)))
             detailPane(Modifier.weight(1f).fillMaxWidth())
         }
     } else {
@@ -468,9 +486,67 @@ private fun AppListRow(
     focusRequester: FocusRequester?,
     onFocus: () -> Unit
 ) {
-    val icon = rememberAppIcon(app.packageName, sizePx = 120)
+    val compact = LocalTvCompactLayout.current
+    val icon = rememberAppIcon(app.packageName, sizePx = if (compact) 96 else 120)
+    val context = LocalContext.current
+    if (compact) {
+        val selected = isSelected()
+        TouchBox(
+            onClick = onFocus,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged { if (it.isFocused) onFocus() },
+            shape = RoundedCornerShape(14.dp),
+            backgroundColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (icon != null) {
+                        Image(bitmap = icon, contentDescription = null, modifier = Modifier.fillMaxSize().padding(3.dp))
+                    } else {
+                        Text(text = app.appName.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = app.appName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${app.packageName} · v${app.versionName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = formatSize(context, app.sizeBytes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape(12.dp)
-
     Surface(
         onClick = { /* Detail pane updates on focus */ },
         modifier = Modifier
@@ -478,7 +554,7 @@ private fun AppListRow(
             .clip(shape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { if (it.isFocused) onFocus() },
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f), // Minimal scale to avoid overlap
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
@@ -508,9 +584,7 @@ private fun AppListRow(
                     Text(text = app.appName.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
                 }
             }
-            
             Spacer(Modifier.width(16.dp))
-            
             Text(
                 text = app.appName,
                 modifier = Modifier.weight(1f, fill = false),
@@ -532,6 +606,28 @@ private fun ActionItem(
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(12.dp)
+    if (app.pwhs.tv.LocalTvCompactLayout.current) {
+        TouchBox(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth().height(46.dp),
+            shape = shape,
+            backgroundColor = if (destructive) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        return
+    }
     // Solid, color-shifting focus (plus a larger 1.05 scale) so it's obvious which row — and
     // especially which destructive row — is focused from the couch. A faint rest fill keeps the
     // rows legible as a group even before focus lands.
@@ -660,8 +756,9 @@ private fun ConfirmDialog(
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
         ) {
-            Column(Modifier.padding(32.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            val compact = LocalTvCompactLayout.current
+            Column(Modifier.padding(if (compact) 20.dp else 32.dp)) {
+                Text(title, style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     stringResource(R.string.tv_manage_confirm_irreversible),
@@ -670,6 +767,20 @@ private fun ConfirmDialog(
                 )
                 Spacer(Modifier.height(28.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (compact) {
+                        TouchButton(
+                            text = stringResource(R.string.tv_manage_confirm_yes),
+                            onClick = onConfirm,
+                            destructive = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TouchButton(
+                            text = stringResource(R.string.tv_manage_confirm_cancel),
+                            onClick = onCancel,
+                            primary = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
                     val btnShape = RoundedCornerShape(14.dp)
                     Button(
                         onClick = onConfirm,
@@ -686,6 +797,7 @@ private fun ConfirmDialog(
                         shape = ButtonDefaults.shape(btnShape),
                         colors = ButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     ) { Text(stringResource(R.string.tv_manage_confirm_cancel), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+                    }
                 }
             }
         }
@@ -758,7 +870,15 @@ private fun ManageStatusOverlay(
                     modifier = Modifier.weight(1f),
                 )
                 if (isError) {
-                    Spacer(Modifier.width(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    if (app.pwhs.tv.LocalTvCompactLayout.current) {
+                        TouchButton(
+                            text = stringResource(R.string.tv_receive_dismiss),
+                            onClick = onErrorDismiss,
+                            primary = false,
+                            compact = true,
+                        )
+                    } else {
                     val btnShape = CircleShape
                     Button(
                         onClick = onErrorDismiss,
@@ -766,6 +886,7 @@ private fun ManageStatusOverlay(
                         modifier = Modifier.clip(btnShape),
                         colors = ButtonDefaults.colors(containerColor = content.copy(alpha = 0.15f), contentColor = content),
                     ) { Text(stringResource(R.string.tv_receive_dismiss)) }
+                    }
                 }
             }
         }
@@ -798,10 +919,14 @@ private fun DetailEmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (actionLabel != null) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
+            if (app.pwhs.tv.LocalTvCompactLayout.current) {
+                TouchButton(text = actionLabel, onClick = onAction, compact = true)
+            } else {
             val shape = CircleShape
             Button(onClick = onAction, shape = ButtonDefaults.shape(shape), modifier = Modifier.clip(shape)) {
                 Text(actionLabel)
+            }
             }
         }
     }

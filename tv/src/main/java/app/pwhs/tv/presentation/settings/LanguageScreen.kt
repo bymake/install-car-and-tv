@@ -35,6 +35,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.pwhs.tv.R
+import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.util.LocaleHelper
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -77,6 +78,27 @@ fun LanguageScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
     ) {
         item {
+            if (compact) {
+                TouchBox(
+                    onClick = onBack,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.padding(2.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(R.string.tv_language_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            } else {
             val shape = RoundedCornerShape(12.dp)
             Surface(
                 onClick = onBack,
@@ -100,16 +122,41 @@ fun LanguageScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Text(
                         stringResource(R.string.tv_language_title),
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                 }
+            }
             }
         }
 
         items(languages) { (tag, name) ->
             val isSelected = currentTag == tag
             val shape = RoundedCornerShape(12.dp)
+            val onPick = {
+                if (!isSelected) {
+                    LocaleHelper.setAppLanguage(context, tag)
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        (context as? Activity)?.recreate()
+                    }
+                }
+            }
+            if (compact) {
+                TouchBox(
+                    onClick = onPick,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = shape,
+                    backgroundColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                ) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                }
+            } else {
             Surface(
                 onClick = {
                     if (!isSelected) {
@@ -137,8 +184,9 @@ fun LanguageScreen(onBack: () -> Unit) {
                     text = name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.padding(if (compact) 14.dp else 24.dp)
+                    modifier = Modifier.padding(24.dp)
                 )
+            }
             }
         }
     }

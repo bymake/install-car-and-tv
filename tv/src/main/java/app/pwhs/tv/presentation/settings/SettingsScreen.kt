@@ -70,6 +70,8 @@ import app.pwhs.core.domain.AppThemePreset
 import app.pwhs.core.domain.ThemeMode
 import app.pwhs.core.util.RootShell
 import app.pwhs.tv.ui.theme.accentSwatchColor
+import app.pwhs.tv.ui.components.TouchBox
+import app.pwhs.tv.ui.components.TouchSwitch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -344,6 +346,25 @@ private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
     val shape = CircleShape
     val compact = app.pwhs.tv.LocalTvCompactLayout.current
     var focused by remember { mutableStateOf(false) }
+    if (compact) {
+        TouchBox(
+            onClick = onClick,
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            backgroundColor = color,
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        return
+    }
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -379,6 +400,27 @@ private fun ThemeOptionCard(
 ) {
     val shape = RoundedCornerShape(16.dp)
     val compact = app.pwhs.tv.LocalTvCompactLayout.current
+    if (compact) {
+        val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        TouchBox(
+            onClick = onClick,
+            modifier = modifier.height(76.dp),
+            shape = shape,
+            backgroundColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+            }
+        }
+        return
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.clip(shape),
@@ -418,7 +460,27 @@ internal fun SettingsCard(enabled: Boolean = true, onClick: () -> Unit, content:
             contentColor = MaterialTheme.colorScheme.onSurface,
             focusedContentColor = MaterialTheme.colorScheme.onSurface
         )
-    val cardPadding = if (app.pwhs.tv.LocalTvCompactLayout.current) 16.dp else 24.dp
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+    if (compact) {
+        val bg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        val body: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) { content() }
+        }
+        if (enabled) {
+            TouchBox(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                backgroundColor = bg,
+            ) { body() }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
+            ) { body() }
+        }
+        return
+    }
+    val cardPadding = 24.dp
     val body: @Composable () -> Unit = { Column(Modifier.padding(cardPadding)) { content() } }
     if (enabled) {
         Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().clip(shape), scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f), shape = ClickableSurfaceDefaults.shape(shape), colors = colors) { body() }

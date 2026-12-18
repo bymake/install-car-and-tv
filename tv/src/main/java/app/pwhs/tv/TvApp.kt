@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -38,6 +41,8 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.presentation.manage.ManageScreen
 import app.pwhs.tv.presentation.receive.ReceiveScreen
 import app.pwhs.tv.presentation.settings.SettingsScreen
@@ -76,44 +81,10 @@ fun TvApp(modifier: Modifier = Modifier) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         TvNavHost(navController, Modifier.fillMaxSize())
                     }
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val pillShape = RoundedCornerShape(percent = 50)
-                        Row(
-                            modifier = Modifier
-                                .clip(pillShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                                    shape = pillShape,
-                                )
-                                .padding(vertical = 8.dp, horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NavigationItem(
-                                selected = currentRoute == TvRoute.RECEIVE,
-                                onClick = { navController.switchTab(TvRoute.RECEIVE) },
-                                iconRes = R.drawable.ic_apk_install,
-                                modifier = Modifier.width(76.dp)
-                            )
-                            NavigationItem(
-                                selected = currentRoute == TvRoute.MANAGE,
-                                onClick = { navController.switchTab(TvRoute.MANAGE) },
-                                iconRes = R.drawable.ic_delete,
-                                modifier = Modifier.width(76.dp)
-                            )
-                            NavigationItem(
-                                selected = currentRoute == TvRoute.SETTINGS,
-                                onClick = { navController.switchTab(TvRoute.SETTINGS) },
-                                iconRes = R.drawable.ic_setting,
-                                modifier = Modifier.width(76.dp)
-                            )
-                        }
-                    }
+                    MobileBottomNav(
+                        currentRoute = currentRoute,
+                        onSelect = { navController.switchTab(it) },
+                    )
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
@@ -232,6 +203,80 @@ private fun NavigationItem(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun MobileBottomNav(
+    currentRoute: String,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MobileNavItem(
+            selected = currentRoute == TvRoute.RECEIVE,
+            onClick = { onSelect(TvRoute.RECEIVE) },
+            iconRes = R.drawable.ic_apk_install,
+            label = stringResource(R.string.tv_nav_install),
+            modifier = Modifier.weight(1f),
+        )
+        MobileNavItem(
+            selected = currentRoute == TvRoute.MANAGE,
+            onClick = { onSelect(TvRoute.MANAGE) },
+            iconRes = R.drawable.ic_delete,
+            label = stringResource(R.string.tv_nav_manage),
+            modifier = Modifier.weight(1f),
+        )
+        MobileNavItem(
+            selected = currentRoute == TvRoute.SETTINGS,
+            onClick = { onSelect(TvRoute.SETTINGS) },
+            iconRes = R.drawable.ic_setting,
+            label = stringResource(R.string.tv_nav_settings),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun MobileNavItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    iconRes: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    TouchBox(
+        onClick = onClick,
+        modifier = modifier.height(60.dp),
+        shape = RoundedCornerShape(18.dp),
+        backgroundColor = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                tint = fg,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = fg,
+                maxLines = 1,
             )
         }
     }

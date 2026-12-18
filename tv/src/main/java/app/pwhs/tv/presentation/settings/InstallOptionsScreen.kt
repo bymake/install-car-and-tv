@@ -29,6 +29,8 @@ import app.pwhs.core.data.local.SharedPrefsKeys
 import app.pwhs.core.data.local.dataStore
 import app.pwhs.core.util.RootShell
 import app.pwhs.tv.install.TvShizuku
+import app.pwhs.tv.ui.components.TouchBox
+import app.pwhs.tv.ui.components.TouchSwitch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -57,8 +59,16 @@ fun InstallOptionsScreen(onBack: () -> Unit) {
         contentPadding = PaddingValues(if (compact) 14.dp else 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Surface(onClick = onBack, scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) { Icon(Icons.Default.ArrowBack, "Back") } }
-        item { Text("Install options", style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall) }
+        item {
+            if (compact) {
+                TouchBox(onClick = onBack, modifier = Modifier, shape = RoundedCornerShape(12.dp), backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)) {
+                    Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(12.dp))
+                }
+            } else {
+                Surface(onClick = onBack, scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) { Icon(Icons.Default.ArrowBack, "Back") }
+            }
+        }
+        item { Text("Install options", style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displaySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
         item { Text("These options are stored separately for Shizuku and Root.", style = MaterialTheme.typography.bodyLarge) }
         item { Text("Shizuku", style = MaterialTheme.typography.headlineSmall) }
         item { Text(if (shizukuReady) "Ready" else "Unavailable — start Shizuku and grant permission first", style = MaterialTheme.typography.bodyMedium) }
@@ -80,6 +90,32 @@ fun InstallOptionsScreen(onBack: () -> Unit) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun OptionRow(label: String, checked: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+    if (compact) {
+        val surface = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)
+        TouchBox(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            backgroundColor = surface,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .45f)
+                )
+                TouchSwitch(checked = checked, onCheckedChange = { if (enabled) onClick() }, enabled = enabled)
+            }
+        }
+        return
+    }
     val surface = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)
     val colors = ClickableSurfaceDefaults.colors(
             containerColor = surface,

@@ -99,4 +99,7 @@
     <string name="tv_shizuku_on">已开启 — 优先通过 Shizuku 静默安装</string>
     <string name="tv_shizuku_off">已关闭 — 选择以启用 Shizuku</string>
     <string name="tv_shizuku_error">无法请求权限。请打开 Shizuku 后重试。</string>
+    <string name="tv_nav_install">安装</string>
+    <string name="tv_nav_manage">管理</string>
+    <string name="tv_nav_settings">设置</string>
 </resources>

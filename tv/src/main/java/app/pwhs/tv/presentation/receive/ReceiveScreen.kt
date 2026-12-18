@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -95,6 +96,8 @@ import app.pwhs.core.util.StorageUtil
 import app.pwhs.tv.R
 import app.pwhs.tv.formatSize
 import app.pwhs.tv.ui.components.QrCode
+import app.pwhs.tv.ui.components.TouchBox
+import app.pwhs.tv.ui.components.TouchButton
 import java.io.File
 
 private enum class InstallTab { Receive, LocalFiles }
@@ -222,26 +225,28 @@ fun ReceiveScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
+                modifier = Modifier.padding(top = 12.dp, bottom = 10.dp)
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                SidebarTab(
+                CompactSegmentTab(
                     selected = currentTab == InstallTab.Receive,
                     label = stringResource(R.string.tv_receive_from_phone),
                     icon = Icons.Rounded.PhoneAndroid,
                     onClick = { currentTab = InstallTab.Receive },
-                    compact = true,
                     modifier = Modifier.weight(1f)
                 )
-                SidebarTab(
+                CompactSegmentTab(
                     selected = currentTab == InstallTab.LocalFiles,
                     label = stringResource(R.string.tv_receive_local_files),
                     icon = Icons.Rounded.Folder,
                     onClick = { currentTab = InstallTab.LocalFiles },
-                    compact = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -422,6 +427,20 @@ private fun InstallStatusOverlay(
                         val retryFocus = remember { FocusRequester() }
                         LaunchedEffect(Unit) { runCatching { retryFocus.requestFocus() } }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (app.pwhs.tv.LocalTvCompactLayout.current) {
+                                TouchButton(
+                                    text = stringResource(R.string.tv_receive_retry),
+                                    onClick = onRetry,
+                                    primary = true,
+                                    compact = true,
+                                )
+                                TouchButton(
+                                    text = stringResource(R.string.tv_receive_dismiss),
+                                    onClick = onDismiss,
+                                    primary = false,
+                                    compact = true,
+                                )
+                            } else {
                             val btnShape = CircleShape
                             Button(
                                 onClick = onRetry,
@@ -434,10 +453,45 @@ private fun InstallStatusOverlay(
                                 modifier = Modifier.clip(btnShape),
                                 colors = ButtonDefaults.colors(containerColor = content.copy(alpha = 0.15f), contentColor = content)
                             ) { Text(stringResource(R.string.tv_receive_dismiss)) }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CompactSegmentTab(
+    selected: Boolean,
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    TouchBox(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 44.dp),
+        shape = RoundedCornerShape(12.dp),
+        backgroundColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -723,6 +777,14 @@ private fun ConnectedDeviceCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(24.dp))
+            if (app.pwhs.tv.LocalTvCompactLayout.current) {
+                TouchButton(
+                    text = stringResource(R.string.tv_receive_btn_disconnect),
+                    onClick = onDisconnect,
+                    primary = false,
+                    icon = Icons.Rounded.LinkOff,
+                )
+            } else {
             Button(
                 onClick = onDisconnect,
                 colors = ButtonDefaults.colors(
@@ -741,6 +803,7 @@ private fun ConnectedDeviceCard(
                     stringResource(R.string.tv_receive_btn_disconnect),
                     style = MaterialTheme.typography.labelLarge
                 )
+            }
             }
         }
     }
@@ -910,6 +973,13 @@ private fun LocalFilesContent(
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(R.string.tv_receive_allow_storage_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(32.dp))
+                if (app.pwhs.tv.LocalTvCompactLayout.current) {
+                    TouchButton(
+                        text = stringResource(R.string.tv_receive_grant_all_files),
+                        onClick = onGrantPermission,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
                 val shape = CircleShape
                 Button(
                     onClick = onGrantPermission,
@@ -917,6 +987,7 @@ private fun LocalFilesContent(
                     modifier = Modifier.clip(shape)
                 ) {
                     Text(stringResource(R.string.tv_receive_grant_all_files))
+                }
                 }
             }
         }
@@ -939,6 +1010,27 @@ private fun LocalFilesContent(
                 Spacer(Modifier.height(20.dp))
                 Text(stringResource(R.string.tv_receive_no_apks), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(28.dp))
+                if (app.pwhs.tv.LocalTvCompactLayout.current) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TouchButton(
+                            text = stringResource(R.string.tv_receive_rescan),
+                            onClick = onRescan,
+                            primary = false,
+                            icon = Icons.Rounded.Refresh,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TouchButton(
+                            text = stringResource(R.string.tv_receive_from_phone),
+                            onClick = onReceiveFromPhone,
+                            primary = true,
+                            icon = Icons.Rounded.PhoneAndroid,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     val shape = CircleShape
                     Button(
@@ -963,6 +1055,7 @@ private fun LocalFilesContent(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.tv_receive_from_phone))
                     }
+                }
                 }
             }
         }
@@ -991,67 +1084,76 @@ private fun ApkWideItem(apk: ApkFile, onClick: () -> Unit) {
     val context = LocalContext.current
     val meta = apk.metadata
     val shape = RoundedCornerShape(16.dp)
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            focusedContainerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            focusedContentColor = MaterialTheme.colorScheme.onPrimary
-        )
-    ) {
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+    val content: @Composable (Color) -> Unit = { subColor ->
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(if (compact) 12.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val icon = meta?.icon
+            val iconSize = if (compact) 52.dp else 64.dp
             if (icon != null) {
                 Image(
                     bitmap = icon.asImageBitmap(),
                     contentDescription = null,
-                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))
+                    modifier = Modifier.size(iconSize).clip(RoundedCornerShape(12.dp))
                 )
             } else {
                 Box(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                    Modifier.size(iconSize).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("APK", style = MaterialTheme.typography.titleMedium)
                 }
             }
-            
-            Spacer(Modifier.width(20.dp))
-            
+            Spacer(Modifier.width(if (compact) 12.dp else 20.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     meta?.appName ?: apk.displayName,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = if (meta != null) "${meta.packageName} · v${meta.versionName}" else apk.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    // Track the Surface's content color (onSurface at rest, onPrimary when focused)
-                    // so the subtitle stays legible on the focused orange row.
-                    color = LocalContentColor.current.copy(alpha = 0.8f),
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
+                    color = subColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-
             Text(
                 text = formatSize(context, apk.sizeBytes),
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp)
+                modifier = Modifier.padding(start = 10.dp)
             )
+        }
+    }
+    if (compact) {
+        TouchBox(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = shape,
+            backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+        ) {
+            content(MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().clip(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                focusedContainerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            content(LocalContentColor.current.copy(alpha = 0.8f))
         }
     }
 }
@@ -1071,21 +1173,11 @@ private fun HeroPendingCard(
     val compact = app.pwhs.tv.LocalTvCompactLayout.current
     // Land focus on Install now that the button is composed (the crossfade is done).
     LaunchedEffect(Unit) { runCatching { installFocus.requestFocus() } }
-    Surface(
-        onClick = onInstall,
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
-            .widthIn(max = 600.dp)
-            .fillMaxWidth()
-            .clip(shape),
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            focusedContentColor = MaterialTheme.colorScheme.onSurface
-        )
-    ) {
+    val cardModifier = Modifier
+        .padding(horizontal = 16.dp)
+        .widthIn(max = 600.dp)
+        .fillMaxWidth()
+    val cardContent: @Composable () -> Unit = {
         Row(
             Modifier.padding(if (compact) 16.dp else 32.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1113,7 +1205,20 @@ private fun HeroPendingCard(
                 }
                 Text(formatSize(context, apk.sizeBytes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(32.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp)) {
+                    if (compact) {
+                        TouchButton(
+                            text = if (isInstalling) stringResource(R.string.tv_receive_installing_plain) else stringResource(R.string.tv_receive_install),
+                            onClick = onInstall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TouchButton(
+                            text = stringResource(R.string.tv_receive_dismiss),
+                            onClick = onDismiss,
+                            primary = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
                     val btnShape = CircleShape
                     Button(
                         onClick = onInstall,
@@ -1131,8 +1236,6 @@ private fun HeroPendingCard(
                             .weight(1f)
                             .clip(btnShape),
                         shape = ButtonDefaults.shape(btnShape),
-                        // Distinct from the card fill so the secondary action reads as a button
-                        // at rest (surfaceVariant.copy(0.5f) composited onto the surfaceVariant card).
                         colors = ButtonDefaults.colors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1140,8 +1243,33 @@ private fun HeroPendingCard(
                     ) {
                         Text(stringResource(R.string.tv_receive_dismiss), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     }
+                    }
                 }
             }
+        }
+    }
+    if (compact) {
+        TouchBox(
+            onClick = onInstall,
+            modifier = cardModifier,
+            shape = shape,
+            backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            cardContent()
+        }
+    } else {
+        Surface(
+            onClick = onInstall,
+            modifier = cardModifier.clip(shape),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.onSurface
+            )
+        ) {
+            cardContent()
         }
     }
 }
@@ -1269,19 +1397,20 @@ private fun ApkDetailsDialog(
                 contentColor = MaterialTheme.colorScheme.onSurface
             )
         ) {
+            val compact = app.pwhs.tv.LocalTvCompactLayout.current
             Column(
-                modifier = Modifier.padding(32.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.padding(if (compact) 20.dp else 32.dp).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (icon != null) {
                     Image(
                         bitmap = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(100.dp).clip(RoundedCornerShape(16.dp))
+                        modifier = Modifier.size(if (compact) 72.dp else 100.dp).clip(RoundedCornerShape(16.dp))
                     )
                 } else {
                     Box(
-                        Modifier.size(100.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                        Modifier.size(if (compact) 72.dp else 100.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
                         Text("APK", style = MaterialTheme.typography.displaySmall)
@@ -1290,7 +1419,7 @@ private fun ApkDetailsDialog(
 
                 Spacer(Modifier.height(24.dp))
 
-                Text(name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(name, style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 if (pkg.isNotBlank()) {
                     Text(pkg, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
@@ -1318,6 +1447,20 @@ private fun ApkDetailsDialog(
                 Spacer(Modifier.height(32.dp))
 
                 val btnShape = RoundedCornerShape(14.dp)
+                if (compact) {
+                    TouchButton(
+                        text = if (isInstalling) stringResource(R.string.tv_receive_installing_plain) else stringResource(R.string.tv_receive_install),
+                        onClick = { onInstall(uri, isBundle, name, size) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TouchButton(
+                        text = stringResource(R.string.tv_manage_action_close),
+                        onClick = onDismiss,
+                        primary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
                 Button(
                     onClick = { onInstall(uri, isBundle, name, size) },
                     modifier = Modifier
@@ -1349,6 +1492,7 @@ private fun ApkDetailsDialog(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelLarge
                     )
+                }
                 }
             }
         }
