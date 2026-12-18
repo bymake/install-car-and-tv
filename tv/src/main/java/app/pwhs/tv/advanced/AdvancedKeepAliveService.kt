@@ -74,16 +74,20 @@ class AdvancedKeepAliveService : Service() {
     private fun syncOnce() {
         val base = AdvancedPrefs.baseUrl(this)
         val token = AdvancedPrefs.token(this)
-        if (token.isBlank()) {
-            updateStatus("未登录，等待高级页配置")
-            return
-        }
         try {
-            val api = AdvancedApi(base, token)
+            // 先查询云端登录开关：关闭时免登录，直接用空 token 拉取状态
+            val policy = AdvancedApi(base, null).authPolicy()
+            val loginRequired = policy.optBoolean("login_required", true)
+            if (loginRequired && token.isBlank()) {
+                updateStatus("未登录，等待高级页配置")
+                return
+            }
+            val api = AdvancedApi(base, if (loginRequired) token else "")
             val me = api.me()
             val device = api.deviceStatus().optJSONObject("device")
+            val model = device?.optString("model").orEmpty()
             val state = device?.optString("state").orEmpty().ifBlank { "unknown" }
-            val status = "已连接 · $state"
+            val status = "已连接 · ${model.ifBlank { state }}"
             AdvancedPrefs.saveSyncStatus(this, status)
             updateStatus("后台保活 · ${me.optString("username", "")} · $status")
         } catch (e: Exception) {

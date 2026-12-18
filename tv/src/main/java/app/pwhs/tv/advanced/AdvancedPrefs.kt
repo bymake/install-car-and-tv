@@ -43,6 +43,15 @@ object AdvancedPrefs {
         return token.isNotBlank() && (expires == 0L || expires > System.currentTimeMillis())
     }
 
+    // ---- 云端登录开关策略缓存 ----
+    /** 返回 null 表示尚未从服务端获取过策略。 */
+    fun cachedLoginRequired(ctx: Context): Boolean? =
+        if (sp(ctx).contains("login_required")) sp(ctx).getBoolean("login_required", true) else null
+
+    fun saveLoginRequired(ctx: Context, required: Boolean) {
+        sp(ctx).edit().putBoolean("login_required", required).apply()
+    }
+
     // ---- 第 2 层后台保活 ----
     fun backgroundEnabled(ctx: Context): Boolean = sp(ctx).getBoolean("background_enabled", false)
 

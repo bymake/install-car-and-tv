@@ -65,6 +65,7 @@ class AdvancedApi(val baseUrl: String, private val token: String? = null) {
     fun put(path: String, body: JSONObject) = request("PUT", path, body)
 
     fun me(): JSONObject = get("/api/me")
+    fun authPolicy(): JSONObject = get("/api/auth/policy", auth = false)
     fun deviceStatus(): JSONObject = get("/api/device/status")
     fun reportDeviceStatus(body: JSONObject): JSONObject = post("/api/device/status", body)
 

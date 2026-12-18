@@ -47,7 +47,8 @@ cd universal-installer-tv/webapi
   "port": 8090,
   "token_secret": "change-this-secret-to-a-long-random-string",
   "token_ttl_seconds": 28800,
-
+  "login_required": true,
+  "admin_api_key": "",
   "state_file": "state.json",
   "outside_temperature_stale_seconds": 300,
   "seat_heat_link": { "enabled": true, "threshold_c": 10.0 },
@@ -77,6 +78,8 @@ cd universal-installer-tv/webapi
 | `host` / `port` | 监听地址与端口；需要 App 远程访问时必须保持 `0.0.0.0` |
 | `token_secret` | 登录 Token 的 HMAC 密钥，**部署前务必改成足够长的随机字符串** |
 | `token_ttl_seconds` | Token 有效期（秒），默认 8 小时 |
+| `login_required` | 登录开关：`true`=高级页必须登录才能进入功能区；`false`=免登录直接进入功能区，接口免 Token 放行并授予全部功能 |
+| `admin_api_key` | 可选。非空时切换登录开关必须携带请求头 `X-Admin-Key: <值>` |
 | `state_file` | 运行状态文件（配置、室外温度、联动阈值、最近设备上报），相对 `webapi/` 目录；运行时自动生成，不应提交到 Git |
 | `outside_temperature_stale_seconds` | 室外温度超过多少秒未更新视为过期（默认 300） |
 | `seat_heat_link` | 室外温度联动的初始开关与阈值 |
@@ -196,7 +199,32 @@ curl http://127.0.0.1:8090/api/me \
 
 - Token：HMAC-SHA256 签名，默认 8 小时过期，服务端可注销。
 - `POST /api/logout` 注销当前 Token。
-- `GET /api/me` 查看当前用户与授权功能。
+- `GET /api/me` 查看当前用户与授权功能（登录开关关闭时返回 `guest` 与全部功能）。
+
+### 登录开关
+
+服务端 `config.json` 的 `login_required` 控制高级页是否需要登录，也可以在运行期通过 API 切换（会写回 `config.json`，重启后仍保留）：
+
+```bash
+# 查询登录开关（公开接口，App 进入高级页时先调用）
+curl http://127.0.0.1:8090/api/auth/policy
+
+# 关闭登录：免登录直接进入功能区，无需 Token 即可调用所有接口
+curl -X PUT http://127.0.0.1:8090/api/auth/policy \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"login_required": false}'
+
+# 重新开启登录：此时登录开关为关，未配置 admin_api_key 时可直接切换
+curl -X PUT http://127.0.0.1:8090/api/auth/policy \
+  -H "Content-Type: application/json" \
+  -d '{"login_required": true}'
+```
+
+- `login_required=true`：App 高级页显示登录页，登录成功后才显示功能区与账号状态卡片。
+- `login_required=false`：App 高级页不显示登录框与登录状态，直接显示功能区，接口无需 Token 并自动授予全部功能。
+- 若配置了 `admin_api_key`，`PUT /api/auth/policy` 必须带 `X-Admin-Key: <值>`。
+- App 会缓存最近一次策略用于快速进入；每次打开高级页都会重新向服务端查询最新开关。
+- 后台保活服务同样先查询登录开关，关闭时免登录同步状态。
 
 ## 接口
 
@@ -204,7 +232,9 @@ curl http://127.0.0.1:8090/api/me \
 |---|---|---|---|
 | GET | `/api/health` | 否 | 存活检查（`mode=action-descriptor`） |
 | POST | `/api/login` | 否 | 登录换取 token |
-| POST | `/api/logout` | 是 | 注销当前 token |
+| POST | `/api/logout` | 视登录开关 | 注销当前 token |
+| GET | `/api/auth/policy` | 否 | 查询登录开关：`{"ok":true,"login_required":true/false}` |
+| PUT | `/api/auth/policy` | 视登录开关 / `X-Admin-Key` | 切换登录开关，写入 `config.json` 立即生效 |
 | GET | `/api/me` | 是 | 当前用户/权限 |
 | GET | `/api/device/status` | 是 | 读取最近一次 App 上报的设备状态 |
 | POST | `/api/device/status` | 是 | App 上报本机状态（model/android/root/cartools_ready/accessibility_services） |

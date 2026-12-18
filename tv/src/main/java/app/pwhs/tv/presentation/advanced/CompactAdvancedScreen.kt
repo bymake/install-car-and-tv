@@ -93,6 +93,10 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
 
     var loggedIn by remember { mutableStateOf(AdvancedPrefs.isLoggedIn(context)) }
+    // 云端登录开关策略：null=首次正在查询，true=需要登录，false=免登录直接进入功能区
+    var loginRequired by remember { mutableStateOf(AdvancedPrefs.cachedLoginRequired(context)) }
+    // 策略请求是否已返回；未返回前先不渲染登录页/功能区，避免关开关时闪现登录框
+    var policyReady by remember { mutableStateOf(false) }
     var baseUrl by remember { mutableStateOf(AdvancedPrefs.baseUrl(context)) }
     var username by remember { mutableStateOf(AdvancedPrefs.username(context).ifBlank { "admin" }) }
     var password by remember { mutableStateOf("") }
@@ -125,7 +129,10 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     var backgroundEnabled by remember { mutableStateOf(AdvancedPrefs.backgroundEnabled(context)) }
     var syncStatus by remember { mutableStateOf(AdvancedPrefs.lastSyncStatus(context)) }
 
-    fun api(): AdvancedApi = AdvancedApi(AdvancedPrefs.baseUrl(context), AdvancedPrefs.token(context))
+    fun api(): AdvancedApi = AdvancedApi(
+        AdvancedPrefs.baseUrl(context),
+        if (loginRequired == false) "" else AdvancedPrefs.token(context),
+    )
 
     fun isConnectionError(raw: String): Boolean =
         raw.contains("Failed to connect", ignoreCase = true) ||
@@ -211,8 +218,30 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(loggedIn) {
-        if (loggedIn) refreshStatus()
+    LaunchedEffect(Unit) {
+        val fetched = withContext(Dispatchers.IO) {
+            runCatching {
+                AdvancedApi(AdvancedPrefs.baseUrl(context), null)
+                    .authPolicy()
+                    .optBoolean("login_required", true)
+            }
+        }
+        fetched.onSuccess {
+            loginRequired = it
+            AdvancedPrefs.saveLoginRequired(context, it)
+        }.onFailure {
+            if (loginRequired == null) loginRequired = true
+        }
+        policyReady = true
+    }
+    LaunchedEffect(policyReady, loginRequired, loggedIn) {
+        if (!policyReady) return@LaunchedEffect
+        val canEnter = loginRequired == false || (loginRequired == true && loggedIn)
+        if (canEnter) {
+            refreshStatus()
+        } else {
+            message = ""
+        }
     }
     LaunchedEffect(backgroundEnabled) {
         while (backgroundEnabled) {
@@ -228,7 +257,17 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp),
     ) {
         CompactPageHeader(title = "高级")
-        if (!loggedIn) {
+        val policyLoading = !policyReady || loginRequired == null
+        val needLogin = loginRequired == true && !loggedIn
+        if (policyLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "正在连接服务…",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else if (needLogin) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
@@ -284,21 +323,23 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                 contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item {
-                    AccountCard(
-                        username = AdvancedPrefs.username(context),
-                        baseUrl = baseUrl,
-                        status = statusLine,
-                        busy = busy,
-                        onRefresh = { refreshStatus() },
-                        onLogout = {
-                            AdvancedPrefs.clearSession(context)
-                            loggedIn = false
-                            password = ""
-                            message = ""
-                            statusLine = ""
-                        },
-                    )
+                if (loginRequired == true) {
+                    item {
+                        AccountCard(
+                            username = AdvancedPrefs.username(context),
+                            baseUrl = baseUrl,
+                            status = statusLine,
+                            busy = busy,
+                            onRefresh = { refreshStatus() },
+                            onLogout = {
+                                AdvancedPrefs.clearSession(context)
+                                loggedIn = false
+                                password = ""
+                                message = ""
+                                statusLine = ""
+                            },
+                        )
+                    }
                 }
                 item { SectionTitle(code = "06", title = "方向盘", caption = "媒体键 · 快捷键") }
                 item {

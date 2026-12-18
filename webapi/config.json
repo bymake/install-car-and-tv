@@ -3,6 +3,8 @@
   "port": 8090,
   "token_secret": "change-this-secret-to-a-long-random-string",
   "token_ttl_seconds": 28800,
+  "login_required": true,
+  "admin_api_key": "",
   "state_file": "state.json",
   "outside_temperature_stale_seconds": 300,
   "seat_heat_link": {

@@ -33,6 +33,8 @@ from urllib.parse import urlparse
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = os.path.join(BASE_DIR, "config.json")
+CONFIG_PATH = DEFAULT_CONFIG
+ALL_FEATURES = ["wheel_media", "wheel_shortcut", "cabin_link", "seat_heat"]
 
 # ---------------------------------------------------------------------------
 # 配置
@@ -42,8 +44,9 @@ CONFIG = {}
 
 
 def load_config(path):
-    global CONFIG
-    with open(path, "r", encoding="utf-8") as f:
+    global CONFIG, CONFIG_PATH
+    CONFIG_PATH = os.path.abspath(path)
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         CONFIG = json.load(f)
     CONFIG.setdefault("app_version", {})
     CONFIG.setdefault("host", "0.0.0.0")
@@ -51,6 +54,17 @@ def load_config(path):
     CONFIG.setdefault("token_ttl_seconds", 8 * 3600)
     CONFIG.setdefault("users", [])
     CONFIG.setdefault("outside_temperature_stale_seconds", 300)
+    if "login_required" not in CONFIG:
+        CONFIG["login_required"] = True
+    CONFIG["login_required"] = bool(CONFIG["login_required"])
+    CONFIG.setdefault("admin_api_key", "")
+
+
+def save_config():
+    tmp = CONFIG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(CONFIG, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, CONFIG_PATH)
 
 
 # ---------------------------------------------------------------------------
@@ -404,7 +418,21 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "请求体必须是 JSON 对象")
         return body
 
+    def _login_required(self):
+        return bool(CONFIG.get("login_required", True))
+
     def _auth(self):
+        # 登录开关关闭：免登录放行，直接授予全部功能
+        if not self._login_required():
+            now = int(time.time())
+            return {
+                "sub": "guest",
+                "features": list(ALL_FEATURES),
+                "iat": now,
+                "exp": 0,
+                "jti": None,
+                "guest": True,
+            }
         header = self.headers.get("Authorization") or ""
         if not header.startswith("Bearer "):
             raise ApiError(401, "未登录或缺少 Authorization: Bearer <token>")
@@ -438,6 +466,19 @@ class Handler(BaseHTTPRequestHandler):
                 self._handle_login()
                 return
 
+            # ---- 登录开关：策略查询 / 运行期切换 ----
+            if method == "GET" and path == "/api/auth/policy":
+                self._send(200, {
+                    "ok": True,
+                    "login_required": self._login_required(),
+                    "features": list(ALL_FEATURES) if not self._login_required() else [],
+                })
+                return
+
+            if method == "PUT" and path == "/api/auth/policy":
+                self._handle_auth_policy_update()
+                return
+
             if method == "GET" and path == "/api/app/version":
                 self._handle_app_version()
                 return
@@ -449,8 +490,10 @@ class Handler(BaseHTTPRequestHandler):
             claims = self._auth()
 
             if method == "POST" and path == "/api/logout":
-                with REVOKED_LOCK:
-                    REVOKED_JTIS.add(claims.get("jti"))
+                jti = claims.get("jti")
+                if jti:
+                    with REVOKED_LOCK:
+                        REVOKED_JTIS.add(jti)
                 self._send(200, {"ok": True, "message": "已注销"})
                 return
 
@@ -784,6 +827,29 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk:
                     break
                 self.wfile.write(chunk)
+
+    def _handle_auth_policy_update(self):
+        # 权限校验：配置了 admin_api_key 时校验 X-Admin-Key；否则登录开关开启时需要有效登录 token；
+        # 登录开关关闭且未配置 admin_api_key 时允许直接切换（便于重新开启登录）。
+        admin_key = str(CONFIG.get("admin_api_key") or "")
+        if admin_key:
+            supplied = self.headers.get("X-Admin-Key") or ""
+            if not hmac.compare_digest(admin_key, supplied):
+                raise ApiError(401, "缺少或错误的 X-Admin-Key")
+        elif self._login_required():
+            self._auth()
+        body = self._read_json()
+        if "login_required" not in body:
+            raise ApiError(400, "缺少 login_required（true/false）")
+        required = bool(body["login_required"])
+        CONFIG["login_required"] = required
+        save_config()
+        self._send(200, {
+            "ok": True,
+            "login_required": required,
+            "features": list(ALL_FEATURES) if not required else [],
+            "message": "登录开关已开启" if required else "登录开关已关闭（免登录直接进入功能区）",
+        })
 
     def _handle_login(self):
         body = self._read_json()
