@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">범용 설치 프로그램</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">전화로 받기</string>
     <string name="tv_receive_starting">수신기 시작 중…</string>
     <string name="tv_receive_installing">%s 설치 중…</string>
@@ -12,7 +12,7 @@
     <string name="tv_receive_no_apks">저장소에 APK 파일이 없습니다.</string>
     <string name="tv_settings_title">설정</string>
     <string name="tv_settings_section_about">에 대한</string>
-    <string name="tv_settings_app_name">범용 설치 프로그램</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">어디서나 무엇이든 설치하세요</string>
     <string name="tv_settings_version">버전 %s</string>
     <string name="tv_settings_section_install">설치하다</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">모습</string>
     <string name="tv_settings_section_language">언어</string>
     <string name="tv_settings_section_project">프로젝트</string>
-    <string name="tv_settings_open_source_title">오픈 소스</string>
-    <string name="tv_settings_scan_to_view">스캔하여 프로젝트 보기</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">설치된 앱</string>
     <string name="tv_manage_filter_user">사용자</string>
     <string name="tv_manage_filter_system">체계</string>

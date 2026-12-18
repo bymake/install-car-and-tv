@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">Instalator universal</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Primiti de la telefon</string>
     <string name="tv_receive_starting">Se pornește receptorul...</string>
     <string name="tv_receive_installing">Se instalează %s...</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">Instala</string>
     <string name="tv_receive_dismiss">Respingeți</string>
     <string name="tv_receive_allow_storage_title">Permite accesul la stocare</string>
-    <string name="tv_receive_allow_storage_subtitle">Pentru a lista APK-urile deja descărcate pe acest televizor</string>
+    <string name="tv_receive_allow_storage_subtitle">Pentru a lista APK-urile deja descărcate pe acest 设备</string>
     <string name="tv_receive_no_apks">Nu s-au găsit fișiere APK în stocare</string>
     <string name="tv_settings_title">Setări</string>
     <string name="tv_settings_section_about">Despre</string>
-    <string name="tv_settings_app_name">Instalator universal</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Instalați orice, oriunde</string>
     <string name="tv_settings_version">Versiunea %s</string>
     <string name="tv_settings_section_install">Instala</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">Aspect</string>
     <string name="tv_settings_section_language">Limbă</string>
     <string name="tv_settings_section_project">Proiect</string>
-    <string name="tv_settings_open_source_title">Sursă deschisă</string>
-    <string name="tv_settings_scan_to_view">Scanați pentru a vizualiza proiectul</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Aplicații instalate</string>
     <string name="tv_manage_filter_user">Utilizator</string>
     <string name="tv_manage_filter_system">Sistem</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">Reîncearcă</string>
     <string name="tv_receive_scanning">Se scanează stocarea…</string>
     <string name="tv_receive_rescan">Rescanează</string>
-    <string name="tv_receive_no_network">Conectați acest televizor la Wi-Fi pentru a primi aplicații</string>
+    <string name="tv_receive_no_network">Conectați acest 设备 la Wi-Fi pentru a primi aplicații</string>
     <string name="tv_settings_silent_install_title">Instalare silențioasă (Root)</string>
     <string name="tv_settings_silent_install_on">Activat · instalează fără dialogul de sistem</string>
     <string name="tv_settings_silent_install_off">Dezactivat · folosește dialogul programului de instalare al sistemului</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">Limbă</string>
     <string name="tv_receive_receiving_title">Se primește pachetul de pe telefon…</string>
     <string name="tv_receive_device_connected_title">Dispozitiv conectat</string>
-    <string name="tv_receive_device_connected_subtitle">Selectați sau trageți un fișier APK de pe dispozitiv pentru a-l trimite la acest televizor</string>
+    <string name="tv_receive_device_connected_subtitle">Selectați sau trageți un fișier APK de pe dispozitiv pentru a-l trimite la acest 设备</string>
     <string name="tv_receive_code_label">Cod:</string>
     <string name="tv_receive_step_app">📱 Aplicație Android: Deschideți aplicația pentru conectare instantanee</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: Scanați codul QR sau deschideți linkul de mai sus</string>

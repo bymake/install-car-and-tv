@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">通用安装程序</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">从电话接收</string>
     <string name="tv_receive_starting">启动接收器...</string>
     <string name="tv_receive_installing">正在安装 %s...</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">安装</string>
     <string name="tv_receive_dismiss">解雇</string>
     <string name="tv_receive_allow_storage_title">允许访问存储</string>
-    <string name="tv_receive_allow_storage_subtitle">列出此电视上已下载的 APK</string>
+    <string name="tv_receive_allow_storage_subtitle">列出此设备上已下载的 APK</string>
     <string name="tv_receive_no_apks">存储中未找到 APK 文件</string>
     <string name="tv_settings_title">设置</string>
     <string name="tv_settings_section_about">关于</string>
-    <string name="tv_settings_app_name">通用安装程序</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">随时随地安装任何东西</string>
     <string name="tv_settings_version">版本 %s</string>
     <string name="tv_settings_section_install">安装</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">外貌</string>
     <string name="tv_settings_section_language">语言</string>
     <string name="tv_settings_section_project">项目</string>
-    <string name="tv_settings_open_source_title">开源</string>
-    <string name="tv_settings_scan_to_view">扫描查看项目</string>
+    <string name="tv_settings_open_source_title">联系方式</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">已安装的应用程序</string>
     <string name="tv_manage_filter_user">用户</string>
     <string name="tv_manage_filter_system">系统</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">重试</string>
     <string name="tv_receive_scanning">正在扫描存储空间…</string>
     <string name="tv_receive_rescan">重新扫描</string>
-    <string name="tv_receive_no_network">将此电视连接到 Wi-Fi 以接收应用</string>
+    <string name="tv_receive_no_network">将此设备连接到 Wi-Fi 以接收应用</string>
     <string name="tv_settings_silent_install_title">静默安装 (Root)</string>
     <string name="tv_settings_silent_install_on">开启 · 无需系统弹窗直接安装</string>
     <string name="tv_settings_silent_install_off">关闭 · 使用系统安装程序弹窗</string>
@@ -84,8 +84,8 @@
     <string name="tv_language_title">语言</string>
     <string name="tv_receive_receiving_title">正在从手机接收安装包…</string>
     <string name="tv_receive_device_connected_title">设备已连接</string>
-    <string name="tv_receive_device_connected_subtitle">请在设备上选择或拖拽 APK 文件以发送到此电视</string>
-    <string name="tv_receive_code_label">电视码:</string>
+    <string name="tv_receive_device_connected_subtitle">请在设备上选择或拖拽 APK 文件以发送到此设备</string>
+    <string name="tv_receive_code_label">设备码:</string>
     <string name="tv_receive_step_app">📱 Android应用: 打开应用即可一键连接</string>
     <string name="tv_receive_step_web">🌐 iPhone / 电脑: 扫码或在浏览器打开上方链接</string>
     <string name="tv_receive_btn_disconnect">断开连接</string>

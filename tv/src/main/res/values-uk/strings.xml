@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">Універсальний інсталятор</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Отримати з телефону</string>
     <string name="tv_receive_starting">Запуск приймача…</string>
     <string name="tv_receive_installing">Встановлення %s…</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">встановити</string>
     <string name="tv_receive_dismiss">Відхилити</string>
     <string name="tv_receive_allow_storage_title">Дозволити доступ до сховища</string>
-    <string name="tv_receive_allow_storage_subtitle">Щоб отримати список файлів APK, які вже завантажено на цей телевізор</string>
+    <string name="tv_receive_allow_storage_subtitle">Щоб отримати список файлів APK, які вже завантажено на цей 设备</string>
     <string name="tv_receive_no_apks">У сховищі не знайдено файлів APK</string>
     <string name="tv_settings_title">Налаштування</string>
     <string name="tv_settings_section_about">про</string>
-    <string name="tv_settings_app_name">Універсальний інсталятор</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Встановлюйте що завгодно та будь-де</string>
     <string name="tv_settings_version">Версія %s</string>
     <string name="tv_settings_section_install">встановити</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">Зовнішній вигляд</string>
     <string name="tv_settings_section_language">Мова</string>
     <string name="tv_settings_section_project">Демонструвати</string>
-    <string name="tv_settings_open_source_title">Відкритий код</string>
-    <string name="tv_settings_scan_to_view">Скануйте, щоб переглянути проект</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Встановлені програми</string>
     <string name="tv_manage_filter_user">Користувач</string>
     <string name="tv_manage_filter_system">система</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">Повторити</string>
     <string name="tv_receive_scanning">Сканування сховища…</string>
     <string name="tv_receive_rescan">Повторити</string>
-    <string name="tv_receive_no_network">Підключіть цей телевізор до Wi-Fi, щоб отримувати додатки</string>
+    <string name="tv_receive_no_network">Підключіть цей 设备 до Wi-Fi, щоб отримувати додатки</string>
     <string name="tv_settings_silent_install_title">Тихе встановлення (Root)</string>
     <string name="tv_settings_silent_install_on">Увімкнено · встановлює без системного діалогу</string>
     <string name="tv_settings_silent_install_off">Вимкнено · використовує системний діалог встановлення</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">Мова</string>
     <string name="tv_receive_receiving_title">Отримання пакета з телефона…</string>
     <string name="tv_receive_device_connected_title">Пристрій підключено</string>
-    <string name="tv_receive_device_connected_subtitle">Виберіть або перетягніть файл APK на своєму пристрої, щоб надіслати його на цей телевізор</string>
+    <string name="tv_receive_device_connected_subtitle">Виберіть або перетягніть файл APK на своєму пристрої, щоб надіслати його на цей 设备</string>
     <string name="tv_receive_code_label">Код:</string>
     <string name="tv_receive_step_app">📱 Android-додаток: відкрийте додаток для миттєвого підключення</string>
     <string name="tv_receive_step_web">🌐 iPhone / ПК: відскануйте QR-код або відкрийте посилання вище</string>

@@ -142,7 +142,7 @@ class ApkReceiverServer(
                 ReceivedApk(path = savedFile.absolutePath, fileName = savedFile.name, sizeBytes = savedFile.length())
             )
 
-            newFixedLengthResponse(Response.Status.OK, MIME_HTML, "<h2>Sent ✓ — confirm the install on your TV.</h2>")
+            newFixedLengthResponse(Response.Status.OK, MIME_HTML, "<h2>已发送 ✓ — 请在设备屏幕上确认安装。</h2>")
         } catch (t: Throwable) {
             Log.e(TAG, "Upload failed", t)
             TvReceiverState.emitReceivingProgress(null)

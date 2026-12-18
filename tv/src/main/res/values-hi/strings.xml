@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">यूनिवर्सल इंस्टालर</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">फ़ोन से प्राप्त करें</string>
     <string name="tv_receive_starting">रिसीवर प्रारंभ हो रहा है…</string>
     <string name="tv_receive_installing">%s स्थापित किया जा रहा है...</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">स्थापित करना</string>
     <string name="tv_receive_dismiss">नकार देना</string>
     <string name="tv_receive_allow_storage_title">भंडारण तक पहुंच की अनुमति दें</string>
-    <string name="tv_receive_allow_storage_subtitle">इस टीवी पर पहले से डाउनलोड किए गए APK को सूचीबद्ध करने के लिए</string>
+    <string name="tv_receive_allow_storage_subtitle">इस 设备 पर पहले से डाउनलोड किए गए APK को सूचीबद्ध करने के लिए</string>
     <string name="tv_receive_no_apks">स्टोरेज में कोई APK फ़ाइल नहीं मिली</string>
     <string name="tv_settings_title">सेटिंग्स</string>
     <string name="tv_settings_section_about">के बारे में</string>
-    <string name="tv_settings_app_name">यूनिवर्सल इंस्टालर</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">कहीं भी, कुछ भी स्थापित करें</string>
     <string name="tv_settings_version">संस्करण %s</string>
     <string name="tv_settings_section_install">स्थापित करना</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">उपस्थिति</string>
     <string name="tv_settings_section_language">भाषा</string>
     <string name="tv_settings_section_project">परियोजना</string>
-    <string name="tv_settings_open_source_title">खुला स्त्रोत</string>
-    <string name="tv_settings_scan_to_view">प्रोजेक्ट देखने के लिए स्कैन करें</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">इंस्टॉल किए गए ऐप्स</string>
     <string name="tv_manage_filter_user">उपयोगकर्ता</string>
     <string name="tv_manage_filter_system">प्रणाली</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">पुनः प्रयास करें</string>
     <string name="tv_receive_scanning">स्टोरेज स्कैन किया जा रहा है…</string>
     <string name="tv_receive_rescan">पुनः स्कैन करें</string>
-    <string name="tv_receive_no_network">ऐप्स प्राप्त करने के लिए इस टीवी को वाई-फ़ाई से कनेक्ट करें</string>
+    <string name="tv_receive_no_network">ऐप्स प्राप्त करने के लिए इस 设备 को वाई-फ़ाई से कनेक्ट करें</string>
     <string name="tv_settings_silent_install_title">साइलेंट इंस्टॉल (Root)</string>
     <string name="tv_settings_silent_install_on">चालू · सिस्टम संवाद के बिना स्थापित होता है</string>
     <string name="tv_settings_silent_install_off">बंद · सिस्टम इंस्टॉलर संवाद का उपयोग करता है</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">भाषा</string>
     <string name="tv_receive_receiving_title">फ़ोन से पैकेज प्राप्त हो रहा है…</string>
     <string name="tv_receive_device_connected_title">डिवाइस कनेक्ट हो गया</string>
-    <string name="tv_receive_device_connected_subtitle">इस टीवी पर भेजने के लिए अपने डिवाइस पर एक एपीके फ़ाइल चुनें या खींचें</string>
+    <string name="tv_receive_device_connected_subtitle">इस 设备 पर भेजने के लिए अपने डिवाइस पर एक एपीके फ़ाइल चुनें या खींचें</string>
     <string name="tv_receive_code_label">कोड:</string>
     <string name="tv_receive_step_app">📱 एंड्रॉइड ऐप: तुरंत कनेक्ट करने के लिए ऐप खोलें</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: क्यूआर कोड स्कैन करें या ऊपर दिया गया लिंक खोलें</string>

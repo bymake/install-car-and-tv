@@ -65,12 +65,16 @@ fun LanguageScreen(onBack: () -> Unit) {
         ).sortedBy { if (it.first.isEmpty()) "" else it.second }
     }
 
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 48.dp),
-        contentPadding = PaddingValues(top = 32.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = if (compact) 16.dp else 48.dp),
+        contentPadding = PaddingValues(
+            top = if (compact) 16.dp else 32.dp,
+            bottom = if (compact) 24.dp else 48.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
     ) {
         item {
             val shape = RoundedCornerShape(12.dp)
@@ -96,7 +100,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Text(
                         stringResource(R.string.tv_language_title),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -133,7 +137,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                     text = name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.padding(24.dp)
+                    modifier = Modifier.padding(if (compact) 14.dp else 24.dp)
                 )
             }
         }

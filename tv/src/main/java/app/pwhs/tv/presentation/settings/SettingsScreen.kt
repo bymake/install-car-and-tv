@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -72,7 +73,7 @@ import app.pwhs.tv.ui.theme.accentSwatchColor
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-private const val REPO_URL = "https://github.com/pass-with-high-score/universal-installer"
+private const val REPO_URL = "极致玩家俱乐部 重构 QQ 133205"
 
 
 /**
@@ -108,17 +109,22 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         .map { it[stringPreferencesKey("theme_preset")] ?: AppThemePreset.Orange.name }
         .collectAsState(initial = AppThemePreset.Orange.name)
 
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 48.dp),
-        contentPadding = PaddingValues(top = 32.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = if (compact) 16.dp else 48.dp),
+        contentPadding = PaddingValues(
+            top = if (compact) 16.dp else 32.dp,
+            bottom = if (compact) 24.dp else 48.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
     ) {
         item {
             Text(
                 stringResource(R.string.tv_settings_title),
-                style = MaterialTheme.typography.displaySmall,
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -127,7 +133,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         // ── Appearance ────────────────────────────────────────────────────────
         item { SectionHeader(stringResource(R.string.tv_settings_section_appearance), Icons.Default.Palette) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp)) {
                 ThemeOptionCard(
                     selected = themeModeName == ThemeMode.System.name,
                     label = "System",
@@ -165,7 +171,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         }
         // Accent color presets (parity with mobile; persisted to the shared theme_preset key).
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
                 AppThemePreset.entries.forEach { preset ->
                     AccentSwatch(
                         color = accentSwatchColor(preset),
@@ -274,36 +280,20 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         item { SectionHeader(stringResource(R.string.tv_settings_section_project), Icons.Default.Info) }
         item {
             SettingsCard(onClick = {}) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(140.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .padding(8.dp)
-                    ) {
-                        QrCode(data = REPO_URL, modifier = Modifier.fillMaxSize())
-                    }
-                    Spacer(Modifier.width(24.dp))
-                    Column {
-                        Text(
-                            stringResource(R.string.tv_settings_open_source_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            REPO_URL,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.tv_settings_scan_to_view),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.tv_settings_open_source_title),
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        REPO_URL,
+                        style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
@@ -317,14 +307,14 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         painter = painterResource(R.drawable.logo),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(80.dp)
+                            .size(if (compact) 64.dp else 80.dp)
                             .clip(RoundedCornerShape(16.dp)),
                     )
-                    Spacer(Modifier.width(24.dp))
-                    Column {
+                    Spacer(Modifier.width(if (compact) 12.dp else 24.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.tv_settings_app_name),
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -352,11 +342,12 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
     val shape = CircleShape
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
     var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
         modifier = Modifier
-            .size(64.dp)
+            .size(if (compact) 48.dp else 64.dp)
             .onFocusChanged { focused = it.isFocused }
             .border(if (focused) 3.dp else 0.dp, Color.White, shape)
             .clip(shape),
@@ -370,7 +361,7 @@ private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
                     Icons.Default.Check,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(if (compact) 24.dp else 32.dp),
                 )
             }
         }
@@ -387,6 +378,7 @@ private fun ThemeOptionCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
     Surface(
         onClick = onClick,
         modifier = modifier.clip(shape),
@@ -400,13 +392,18 @@ private fun ThemeOptionCard(
         )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(if (compact) 10.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp))
-            Spacer(Modifier.height(8.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 24.dp else 32.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+            Text(
+                label,
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
         }
     }
 }
@@ -421,7 +418,8 @@ internal fun SettingsCard(enabled: Boolean = true, onClick: () -> Unit, content:
             contentColor = MaterialTheme.colorScheme.onSurface,
             focusedContentColor = MaterialTheme.colorScheme.onSurface
         )
-    val body: @Composable () -> Unit = { Column(Modifier.padding(24.dp)) { content() } }
+    val cardPadding = if (app.pwhs.tv.LocalTvCompactLayout.current) 16.dp else 24.dp
+    val body: @Composable () -> Unit = { Column(Modifier.padding(cardPadding)) { content() } }
     if (enabled) {
         Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().clip(shape), scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f), shape = ClickableSurfaceDefaults.shape(shape), colors = colors) { body() }
     } else {
@@ -432,11 +430,17 @@ internal fun SettingsCard(enabled: Boolean = true, onClick: () -> Unit, content:
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun TitleValue(title: String, value: String) {
-    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+    Text(
+        title,
+        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
     Spacer(Modifier.height(4.dp))
     Text(
         value,
-        style = MaterialTheme.typography.bodyLarge,
+        style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

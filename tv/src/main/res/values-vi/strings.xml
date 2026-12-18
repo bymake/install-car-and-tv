@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Trình cài đặt phổ quát</string>
+    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Nhận từ điện thoại</string>
-    <string name="tv_receive_code_label">Mã TV:</string>
+    <string name="tv_receive_code_label">Mã 设备:</string>
     <string name="tv_receive_step_app">📱 App Android: Mở app để chạm kết nối ngay</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: Quét mã QR hoặc mở link web</string>
     <string name="tv_receive_step3">Sẵn sàng cài đặt</string>
@@ -13,15 +13,15 @@
     <string name="tv_receive_install">Cài đặt</string>
     <string name="tv_receive_dismiss">Bỏ qua</string>
     <string name="tv_receive_allow_storage_title">Cho phép truy cập vào bộ lưu trữ</string>
-    <string name="tv_receive_allow_storage_subtitle">Để liệt kê các APK đã được tải xuống trên TV này</string>
+    <string name="tv_receive_allow_storage_subtitle">Để liệt kê các APK đã được tải xuống trên 设备 này</string>
     <string name="tv_receive_no_apks">Không tìm thấy tệp APK nào trong bộ nhớ</string>
     <string name="tv_receive_receiving_title">Đang nhận gói cài đặt từ điện thoại…</string>
     <string name="tv_receive_device_connected_title">Thiết bị đã kết nối</string>
-    <string name="tv_receive_device_connected_subtitle">Chọn hoặc thả tệp APK trên thiết bị của bạn để gửi tới TV này</string>
+    <string name="tv_receive_device_connected_subtitle">Chọn hoặc thả tệp APK trên thiết bị của bạn để gửi tới 设备 này</string>
     <string name="tv_receive_btn_disconnect">Ngắt kết nối</string>
     <string name="tv_settings_title">Cài đặt</string>
     <string name="tv_settings_section_about">Giới thiệu</string>
-    <string name="tv_settings_app_name">Trình cài đặt phổ quát</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Cài đặt mọi thứ, mọi nơi</string>
     <string name="tv_settings_version">Phiên bản %s</string>
     <string name="tv_settings_section_install">Cài đặt</string>
@@ -33,8 +33,8 @@
     <string name="tv_settings_section_appearance">Giao diện</string>
     <string name="tv_settings_section_language">Ngôn ngữ</string>
     <string name="tv_settings_section_project">Dự án</string>
-    <string name="tv_settings_open_source_title">Nguồn mở</string>
-    <string name="tv_settings_scan_to_view">Quét để xem dự án</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Ứng dụng đã cài đặt</string>
     <string name="tv_manage_filter_user">Người dùng</string>
     <string name="tv_manage_filter_system">Hệ thống</string>
@@ -72,7 +72,7 @@
     <string name="tv_receive_retry">Thử lại</string>
     <string name="tv_receive_scanning">Đang quét bộ nhớ…</string>
     <string name="tv_receive_rescan">Quét lại</string>
-    <string name="tv_receive_no_network">Kết nối TV này với Wi-Fi để nhận ứng dụng</string>
+    <string name="tv_receive_no_network">Kết nối 设备 này với Wi-Fi để nhận ứng dụng</string>
     <string name="tv_settings_silent_install_title">Cài đặt tự động (Root)</string>
     <string name="tv_settings_silent_install_on">Bật · cài đặt không cần hộp thoại hệ thống</string>
     <string name="tv_settings_silent_install_off">Tắt · sử dụng hộp thoại cài đặt của hệ thống</string>
@@ -93,7 +93,7 @@
     <string name="tv_language_title">Ngôn ngữ</string>
     <string name="tv_shizuku_on">Bật — ưu tiên Shizuku để cài đặt im lặng</string>
     <string name="tv_shizuku_off">Tắt — chọn để bật Shizuku</string>
-    <string name="tv_shizuku_missing">Cài Shizuku trên TV rồi khởi động dịch vụ.</string>
+    <string name="tv_shizuku_missing">Cài Shizuku trên 设备 rồi khởi động dịch vụ.</string>
     <string name="tv_shizuku_stopped">Shizuku chưa chạy. Khởi động dịch vụ rồi quay lại đây.</string>
     <string name="tv_shizuku_unsupported">Phiên bản Shizuku quá cũ. Hãy cập nhật lên phiên bản 11 trở lên.</string>
     <string name="tv_shizuku_permission">Chọn để cấp quyền Shizuku.</string>

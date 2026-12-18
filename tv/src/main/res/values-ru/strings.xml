@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">Универсальный установщик</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Получить с телефона</string>
     <string name="tv_receive_starting">Запуск приемника…</string>
     <string name="tv_receive_installing">Установка %s…</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">Установить</string>
     <string name="tv_receive_dismiss">Увольнять</string>
     <string name="tv_receive_allow_storage_title">Разрешить доступ к хранилищу</string>
-    <string name="tv_receive_allow_storage_subtitle">Чтобы просмотреть APK-файлы, уже загруженные на этот телевизор</string>
+    <string name="tv_receive_allow_storage_subtitle">Чтобы просмотреть APK-файлы, уже загруженные на этот 设备</string>
     <string name="tv_receive_no_apks">В хранилище не найдено APK-файлов.</string>
     <string name="tv_settings_title">Настройки</string>
     <string name="tv_settings_section_about">О</string>
-    <string name="tv_settings_app_name">Универсальный установщик</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Устанавливайте что угодно и где угодно</string>
     <string name="tv_settings_version">Версия %s</string>
     <string name="tv_settings_section_install">Установить</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">Появление</string>
     <string name="tv_settings_section_language">Язык</string>
     <string name="tv_settings_section_project">Проект</string>
-    <string name="tv_settings_open_source_title">Открытый исходный код</string>
-    <string name="tv_settings_scan_to_view">Сканируйте, чтобы просмотреть проект</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Установленные приложения</string>
     <string name="tv_manage_filter_user">Пользователь</string>
     <string name="tv_manage_filter_system">Система</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">Повторить</string>
     <string name="tv_receive_scanning">Сканирование хранилища…</string>
     <string name="tv_receive_rescan">Повторить сканирование</string>
-    <string name="tv_receive_no_network">Подключите телевизор к Wi-Fi для приема приложений</string>
+    <string name="tv_receive_no_network">Подключите 设备 к Wi-Fi для приема приложений</string>
     <string name="tv_settings_silent_install_title">Тихая установка (Root)</string>
     <string name="tv_settings_silent_install_on">Вкл · установка без системного диалогового окна</string>
     <string name="tv_settings_silent_install_off">Выкл · использовать стандартный диалог системы</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">Язык</string>
     <string name="tv_receive_receiving_title">Получение пакета с телефона…</string>
     <string name="tv_receive_device_connected_title">Устройство подключено</string>
-    <string name="tv_receive_device_connected_subtitle">Выберите или перетащите файл APK на устройстве, чтобы отправить его на этот телевизор</string>
+    <string name="tv_receive_device_connected_subtitle">Выберите или перетащите файл APK на устройстве, чтобы отправить его на этот 设备</string>
     <string name="tv_receive_code_label">Код:</string>
     <string name="tv_receive_step_app">📱 Android-приложение: откройте приложение для мгновенного подключения</string>
     <string name="tv_receive_step_web">🌐 iPhone / ПК: отсканируйте QR-код или откройте ссылку выше</string>

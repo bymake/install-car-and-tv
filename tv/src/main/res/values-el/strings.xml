@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">Universal Installer</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Λήψη από τηλέφωνο</string>
     <string name="tv_receive_starting">Εκκίνηση δέκτη…</string>
     <string name="tv_receive_installing">Εγκατάσταση %s…</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">Εγκαθιστώ</string>
     <string name="tv_receive_dismiss">Απολύω</string>
     <string name="tv_receive_allow_storage_title">Επιτρέψτε την πρόσβαση στον χώρο αποθήκευσης</string>
-    <string name="tv_receive_allow_storage_subtitle">Για τη λίστα των APK που έχουν ήδη ληφθεί σε αυτήν την τηλεόραση</string>
+    <string name="tv_receive_allow_storage_subtitle">Για τη λίστα των APK που έχουν ήδη ληφθεί σε αυτήν την 设备</string>
     <string name="tv_receive_no_apks">Δεν βρέθηκαν αρχεία APK στον χώρο αποθήκευσης</string>
     <string name="tv_settings_title">Ρυθμίσεις</string>
     <string name="tv_settings_section_about">Για</string>
-    <string name="tv_settings_app_name">Universal Installer</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Εγκαταστήστε οτιδήποτε, οπουδήποτε</string>
     <string name="tv_settings_version">Έκδοση %s</string>
     <string name="tv_settings_section_install">Εγκαθιστώ</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">Εμφάνιση</string>
     <string name="tv_settings_section_language">Γλώσσα</string>
     <string name="tv_settings_section_project">Σχέδιο</string>
-    <string name="tv_settings_open_source_title">Ανοιχτό κώδικα</string>
-    <string name="tv_settings_scan_to_view">Σάρωση για προβολή του έργου</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Εγκατεστημένες εφαρμογές</string>
     <string name="tv_manage_filter_user">Μεταχειριζόμενος</string>
     <string name="tv_manage_filter_system">Σύστημα</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">Επανάληψη</string>
     <string name="tv_receive_scanning">Σάρωση αποθηκευτικού χώρου…</string>
     <string name="tv_receive_rescan">Επανασάρωση</string>
-    <string name="tv_receive_no_network">Συνδέστε αυτήν την τηλεόραση σε Wi-Fi για να λαμβάνετε εφαρμογές</string>
+    <string name="tv_receive_no_network">Συνδέστε αυτήν την 设备 σε Wi-Fi για να λαμβάνετε εφαρμογές</string>
     <string name="tv_settings_silent_install_title">Σιωπηρή εγκατάσταση (Root)</string>
     <string name="tv_settings_silent_install_on">Ενεργό · εγκαθίσταται χωρίς παράθυρο διαλόγου συστήματος</string>
     <string name="tv_settings_silent_install_off">Ανενεργό · χρησιμοποιεί το παράθυρο διαλόγου του συστήματος</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">Γλώσσα</string>
     <string name="tv_receive_receiving_title">Λήψη πακέτου από το τηλέφωνο…</string>
     <string name="tv_receive_device_connected_title">Συνδεδεμένη συσκευή</string>
-    <string name="tv_receive_device_connected_subtitle">Επιλέξτε ή σύρετε ένα αρχείο APK στη συσκευή σας για να το στείλετε σε αυτήν την τηλεόραση</string>
+    <string name="tv_receive_device_connected_subtitle">Επιλέξτε ή σύρετε ένα αρχείο APK στη συσκευή σας για να το στείλετε σε αυτήν την 设备</string>
     <string name="tv_receive_code_label">Κωδικός:</string>
     <string name="tv_receive_step_app">📱 Εφαρμογή Android: Ανοίξτε την εφαρμογή για άμεση σύνδεση</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: Σαρώστε το QR ή ανοίξτε τον παραπάνω σύνδεσμο</string>

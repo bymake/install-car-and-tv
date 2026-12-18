@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Universal Installer</string>
+    <string name="app_name">通用安装</string>
 
-    <!-- TV Receive Screen -->
+    <!-- 设备 Receive Screen -->
     <string name="tv_receive_from_phone">Receive from phone</string>
     <string name="tv_receive_code_label">Code:</string>
     <string name="tv_receive_step_app">📱 Android App: Open app to connect instantly</string>
@@ -17,20 +17,20 @@
     <string name="tv_receive_dismiss">Dismiss</string>
     <string name="tv_receive_retry">Retry</string>
     <string name="tv_receive_allow_storage_title">Allow access to storage</string>
-    <string name="tv_receive_allow_storage_subtitle">To list APKs already downloaded on this TV</string>
+    <string name="tv_receive_allow_storage_subtitle">To list APKs already downloaded on this 设备</string>
     <string name="tv_receive_no_apks">No APK files found in storage</string>
     <string name="tv_receive_scanning">Scanning storage…</string>
     <string name="tv_receive_rescan">Rescan</string>
-    <string name="tv_receive_no_network">Connect this TV to Wi-Fi to receive apps</string>
+    <string name="tv_receive_no_network">Connect this 设备 to Wi-Fi to receive apps</string>
     <string name="tv_receive_receiving_title">Receiving package from phone…</string>
     <string name="tv_receive_device_connected_title">Device Connected</string>
-    <string name="tv_receive_device_connected_subtitle">Select or drop an APK file on your device to send it to this TV</string>
+    <string name="tv_receive_device_connected_subtitle">Select or drop an APK file on your device to send it to this 设备</string>
     <string name="tv_receive_btn_disconnect">Disconnect</string>
 
-    <!-- TV Settings Screen -->
+    <!-- 设备 Settings Screen -->
     <string name="tv_settings_title">Settings</string>
     <string name="tv_settings_section_about">About</string>
-    <string name="tv_settings_app_name">Universal Installer</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Install anything, anywhere</string>
     <string name="tv_settings_version">Version %s</string>
     <string name="tv_settings_section_install">Install</string>
@@ -48,10 +48,10 @@
     <string name="tv_settings_section_appearance">Appearance</string>
     <string name="tv_settings_section_language">Language</string>
     <string name="tv_settings_section_project">Project</string>
-    <string name="tv_settings_open_source_title">Open source</string>
-    <string name="tv_settings_scan_to_view">Scan to view the project</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
 
-    <!-- TV Manage Screen -->
+    <!-- 设备 Manage Screen -->
     <string name="tv_manage_title">Installed apps</string>
     <string name="tv_manage_filter_user">User</string>
     <string name="tv_manage_filter_system">System</string>
@@ -81,12 +81,12 @@
     <string name="tv_language_title">Language</string>
 
 
-    <!-- TV Receiver Service -->
+    <!-- 设备 Receiver Service -->
 
-    <!-- TV Main Tabs -->
+    <!-- 设备 Main Tabs -->
     <string name="tv_app_tab_install">Install</string>
 
-    <!-- TV Common -->
+    <!-- 设备 Common -->
     <string name="tv_common_qr_code">QR code</string>
     <string name="tv_common_size_gb">%.1f GB</string>
     <string name="tv_common_size_mb">%.0f MB</string>
@@ -107,7 +107,7 @@
     <string name="tv_shizuku_title" translatable="false">Shizuku</string>
     <string name="tv_shizuku_on">On — prefer Shizuku for silent installation</string>
     <string name="tv_shizuku_off">Off — select to enable Shizuku</string>
-    <string name="tv_shizuku_missing">Install Shizuku on your TV, then start its service.</string>
+    <string name="tv_shizuku_missing">Install Shizuku on your 设备, then start its service.</string>
     <string name="tv_shizuku_stopped">Shizuku is not running. Start its service and return here.</string>
     <string name="tv_shizuku_unsupported">This Shizuku version is too old. Update to version 11 or newer.</string>
     <string name="tv_shizuku_permission">Select to grant Shizuku permission.</string>

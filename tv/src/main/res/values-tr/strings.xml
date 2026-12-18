@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">Evrensel Yükleyici</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Telefondan al</string>
     <string name="tv_receive_starting">Alıcı başlatılıyor…</string>
     <string name="tv_receive_installing">%s yükleniyor…</string>
@@ -12,7 +12,7 @@
     <string name="tv_receive_no_apks">Depolama alanında APK dosyası bulunamadı</string>
     <string name="tv_settings_title">Ayarlar</string>
     <string name="tv_settings_section_about">Hakkında</string>
-    <string name="tv_settings_app_name">Evrensel Yükleyici</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Her şeyi, her yere yükleyin</string>
     <string name="tv_settings_version">Sürüm %s</string>
     <string name="tv_settings_section_install">Düzenlemek</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">Dış görünüş</string>
     <string name="tv_settings_section_language">Dil</string>
     <string name="tv_settings_section_project">Proje</string>
-    <string name="tv_settings_open_source_title">Açık kaynak</string>
-    <string name="tv_settings_scan_to_view">Projeyi görüntülemek için tarayın</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Yüklü uygulamalar</string>
     <string name="tv_manage_filter_user">Kullanıcı</string>
     <string name="tv_manage_filter_system">Sistem</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">Tekrar dene</string>
     <string name="tv_receive_scanning">Depolama taranıyor…</string>
     <string name="tv_receive_rescan">Yeniden tara</string>
-    <string name="tv_receive_no_network">Uygulamaları almak için bu TV\'yi Wi-Fi\'ye bağlayın</string>
+    <string name="tv_receive_no_network">Uygulamaları almak için bu 设备\'yi Wi-Fi\'ye bağlayın</string>
     <string name="tv_settings_silent_install_title">Sessiz yükleme (Root)</string>
     <string name="tv_settings_silent_install_on">Açık · sistem iletişim kutusu olmadan yüklenir</string>
     <string name="tv_settings_silent_install_off">Kapalı · sistem yükleyici iletişim kutusunu kullanır</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">Dil</string>
     <string name="tv_receive_receiving_title">Telefondan paket alınıyor…</string>
     <string name="tv_receive_device_connected_title">Cihaz Bağlandı</string>
-    <string name="tv_receive_device_connected_subtitle">Bu TV\'ye göndermek için cihazınızda bir APK dosyası seçin veya sürükleyin</string>
+    <string name="tv_receive_device_connected_subtitle">Bu 设备\'ye göndermek için cihazınızda bir APK dosyası seçin veya sürükleyin</string>
     <string name="tv_receive_code_label">Kod:</string>
     <string name="tv_receive_step_app">📱 Android Uygulaması: Anında bağlanmak için uygulamayı açın</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: QR kodunu tarayın veya yukarıdaki bağlantıyı açın</string>

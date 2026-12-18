@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">Pemasang Universal</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Terima dari telepon</string>
     <string name="tv_receive_starting">Memulai penerima…</string>
     <string name="tv_receive_installing">Memasang %s…</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">Memasang</string>
     <string name="tv_receive_dismiss">Membubarkan</string>
     <string name="tv_receive_allow_storage_title">Izinkan akses ke penyimpanan</string>
-    <string name="tv_receive_allow_storage_subtitle">Untuk membuat daftar APK yang sudah diunduh di TV ini</string>
+    <string name="tv_receive_allow_storage_subtitle">Untuk membuat daftar APK yang sudah diunduh di 设备 ini</string>
     <string name="tv_receive_no_apks">Tidak ada file APK yang ditemukan di penyimpanan</string>
     <string name="tv_settings_title">Pengaturan</string>
     <string name="tv_settings_section_about">Tentang</string>
-    <string name="tv_settings_app_name">Pemasang Universal</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Instal apa saja, di mana saja</string>
     <string name="tv_settings_version">Versi %s</string>
     <string name="tv_settings_section_install">Memasang</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">Penampilan</string>
     <string name="tv_settings_section_language">Bahasa</string>
     <string name="tv_settings_section_project">Proyek</string>
-    <string name="tv_settings_open_source_title">Sumber terbuka</string>
-    <string name="tv_settings_scan_to_view">Pindai untuk melihat proyek</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Aplikasi yang diinstal</string>
     <string name="tv_manage_filter_user">Pengguna</string>
     <string name="tv_manage_filter_system">Sistem</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">Coba lagi</string>
     <string name="tv_receive_scanning">Memindai penyimpanan…</string>
     <string name="tv_receive_rescan">Pindai ulang</string>
-    <string name="tv_receive_no_network">Hubungkan TV ini ke Wi-Fi untuk menerima aplikasi</string>
+    <string name="tv_receive_no_network">Hubungkan 设备 ini ke Wi-Fi untuk menerima aplikasi</string>
     <string name="tv_settings_silent_install_title">Penginstalan Senyap (Root)</string>
     <string name="tv_settings_silent_install_on">Aktif · menginstal tanpa dialog sistem</string>
     <string name="tv_settings_silent_install_off">Mati · menggunakan dialog penginstal sistem</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">Bahasa</string>
     <string name="tv_receive_receiving_title">Menerima paket dari ponsel…</string>
     <string name="tv_receive_device_connected_title">Perangkat Terhubung</string>
-    <string name="tv_receive_device_connected_subtitle">Pilih atau seret file APK di perangkat Anda untuk mengirimkannya ke TV ini</string>
+    <string name="tv_receive_device_connected_subtitle">Pilih atau seret file APK di perangkat Anda untuk mengirimkannya ke 设备 ini</string>
     <string name="tv_receive_code_label">Kode:</string>
     <string name="tv_receive_step_app">📱 Aplikasi Android: Buka aplikasi untuk langsung terhubung</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: Pindai kode QR atau buka tautan di atas</string>

@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">Universeller Installer</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">Vom Telefon empfangen</string>
     <string name="tv_receive_starting">Empfänger starten…</string>
     <string name="tv_receive_installing">%s wird installiert…</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">Installieren</string>
     <string name="tv_receive_dismiss">Zurückweisen</string>
     <string name="tv_receive_allow_storage_title">Erlauben Sie den Zugriff auf den Speicher</string>
-    <string name="tv_receive_allow_storage_subtitle">Um APKs aufzulisten, die bereits auf diesen Fernseher heruntergeladen wurden</string>
+    <string name="tv_receive_allow_storage_subtitle">Um APKs aufzulisten, die bereits auf diesen 设备 heruntergeladen wurden</string>
     <string name="tv_receive_no_apks">Keine APK-Dateien im Speicher gefunden</string>
     <string name="tv_settings_title">Einstellungen</string>
     <string name="tv_settings_section_about">Um</string>
-    <string name="tv_settings_app_name">Universeller Installer</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">Installieren Sie alles und überall</string>
     <string name="tv_settings_version">Version %s</string>
     <string name="tv_settings_section_install">Installieren</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">Aussehen</string>
     <string name="tv_settings_section_language">Sprache</string>
     <string name="tv_settings_section_project">Projekt</string>
-    <string name="tv_settings_open_source_title">Open Source</string>
-    <string name="tv_settings_scan_to_view">Scannen Sie, um das Projekt anzuzeigen</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">Installierte Apps</string>
     <string name="tv_manage_filter_user">Benutzer</string>
     <string name="tv_manage_filter_system">System</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">Wiederholen</string>
     <string name="tv_receive_scanning">Speicher wird gescannt…</string>
     <string name="tv_receive_rescan">Erneut scannen</string>
-    <string name="tv_receive_no_network">Verbinden Sie diesen Fernseher mit dem WLAN, um Apps zu empfangen</string>
+    <string name="tv_receive_no_network">Verbinden Sie diesen 设备 mit dem WLAN, um Apps zu empfangen</string>
     <string name="tv_settings_silent_install_title">Stille Installation (Root)</string>
     <string name="tv_settings_silent_install_on">Ein · installiert ohne Systemdialog</string>
     <string name="tv_settings_silent_install_off">Aus · verwendet das Dialogfeld des Systeminstallationsprogramms</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">Sprache</string>
     <string name="tv_receive_receiving_title">Paket wird vom Telefon empfangen…</string>
     <string name="tv_receive_device_connected_title">Gerät verbunden</string>
-    <string name="tv_receive_device_connected_subtitle">Wähle oder ziehe eine APK-Datei auf deinem Gerät, um sie an diesen TV zu senden</string>
+    <string name="tv_receive_device_connected_subtitle">Wähle oder ziehe eine APK-Datei auf deinem Gerät, um sie an diesen 设备 zu senden</string>
     <string name="tv_receive_code_label">Code:</string>
     <string name="tv_receive_step_app">📱 Android App: App öffnen, um sich sofort zu verbinden</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: QR-Code scannen oder obigen Link öffnen</string>

@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">المثبت العالمي</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">الاستلام من الهاتف</string>
     <string name="tv_receive_starting">جارٍ تشغيل جهاز الاستقبال…</string>
     <string name="tv_receive_installing">جارٍ تثبيت %s…</string>
@@ -12,7 +12,7 @@
     <string name="tv_receive_no_apks">لم يتم العثور على ملفات APK في التخزين</string>
     <string name="tv_settings_title">إعدادات</string>
     <string name="tv_settings_section_about">عن</string>
-    <string name="tv_settings_app_name">المثبت العالمي</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">تثبيت أي شيء، في أي مكان</string>
     <string name="tv_settings_version">الإصدار %s</string>
     <string name="tv_settings_section_install">ثَبَّتَ</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">مظهر</string>
     <string name="tv_settings_section_language">لغة</string>
     <string name="tv_settings_section_project">مشروع</string>
-    <string name="tv_settings_open_source_title">مفتوح المصدر</string>
-    <string name="tv_settings_scan_to_view">قم بالمسح الضوئي لعرض المشروع</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">التطبيقات المثبتة</string>
     <string name="tv_manage_filter_user">مستخدم</string>
     <string name="tv_manage_filter_system">نظام</string>

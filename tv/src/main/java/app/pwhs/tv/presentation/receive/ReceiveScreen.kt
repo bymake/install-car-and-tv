@@ -170,7 +170,93 @@ fun ReceiveScreen(
         )
     }
 
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+
+    val animatedContent: @Composable () -> Unit = {
+        AnimatedContent(
+            targetState = currentTab,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "installTabTransition"
+        ) { tab ->
+            when (tab) {
+                InstallTab.Receive -> ReceiveContent(
+                    status = status,
+                    connectedClient = connectedClient,
+                    pending = pending,
+                    receivingProgress = receivingProgress,
+                    installingLabel = installingLabel,
+                    installFocus = installFocus,
+                    onInstall = { selectedApk = TvApkItem.Received(it) },
+                    onDismissPending = { viewModel.dismissPending() },
+                    onDisconnectClient = { viewModel.disconnect() }
+                )
+                InstallTab.LocalFiles -> LocalFilesContent(
+                    hasStorage = hasStorage,
+                    isScanning = isScanning,
+                    downloads = downloads,
+                    onApkClick = { selectedApk = TvApkItem.Local(it) },
+                    onRescan = { viewModel.scanLocalApks() },
+                    onReceiveFromPhone = { currentTab = InstallTab.Receive },
+                    onGrantPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                            settingsLauncher.launch(intent)
+                        } else {
+                            readPerm?.let { permLauncher.launch(it) }
+                        }
+                    }
+                )
+            }
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
+    if (compact) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+        ) {
+            Text(
+                stringResource(R.string.tv_app_tab_install),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SidebarTab(
+                    selected = currentTab == InstallTab.Receive,
+                    label = stringResource(R.string.tv_receive_from_phone),
+                    icon = Icons.Rounded.PhoneAndroid,
+                    onClick = { currentTab = InstallTab.Receive },
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+                SidebarTab(
+                    selected = currentTab == InstallTab.LocalFiles,
+                    label = stringResource(R.string.tv_receive_local_files),
+                    icon = Icons.Rounded.Folder,
+                    onClick = { currentTab = InstallTab.LocalFiles },
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp)
+            ) {
+                animatedContent()
+            }
+            TvStorageCard(stats = storageStats)
+            Spacer(Modifier.height(8.dp))
+        }
+    } else {
     Row(modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp)) {
         // ── Left Pane: Sidebar Navigation ────────────────────────────────────
         Column(
@@ -216,42 +302,9 @@ fun ReceiveScreen(
                 .fillMaxHeight()
                 .padding(vertical = 24.dp)
         ) {
-            AnimatedContent(
-                targetState = currentTab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "installTabTransition"
-            ) { tab ->
-                when (tab) {
-                    InstallTab.Receive -> ReceiveContent(
-                        status = status,
-                        connectedClient = connectedClient,
-                        pending = pending,
-                        receivingProgress = receivingProgress,
-                        installingLabel = installingLabel,
-                        installFocus = installFocus,
-                        onInstall = { selectedApk = TvApkItem.Received(it) },
-                        onDismissPending = { viewModel.dismissPending() },
-                        onDisconnectClient = { viewModel.disconnect() }
-                    )
-                    InstallTab.LocalFiles -> LocalFilesContent(
-                        hasStorage = hasStorage,
-                        isScanning = isScanning,
-                        downloads = downloads,
-                        onApkClick = { selectedApk = TvApkItem.Local(it) },
-                        onRescan = { viewModel.scanLocalApks() },
-                        onReceiveFromPhone = { currentTab = InstallTab.Receive },
-                        onGrantPermission = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                settingsLauncher.launch(intent)
-                            } else {
-                                readPerm?.let { permLauncher.launch(it) }
-                            }
-                        }
-                    )
-                }
-            }
+            animatedContent()
         }
+    }
     }
 
         // ── Install status overlay (progress while writing · result pill) ────
@@ -395,12 +448,14 @@ private fun SidebarTab(
     selected: Boolean,
     label: String,
     icon: ImageVector,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val shape = RoundedCornerShape(12.dp)
     Surface(
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape),
         shape = ClickableSurfaceDefaults.shape(shape),
@@ -412,12 +467,21 @@ private fun SidebarTab(
         )
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 10.dp else 16.dp,
+                vertical = if (compact) 10.dp else 16.dp
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(16.dp))
-            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 20.dp else 24.dp))
+            Spacer(Modifier.width(if (compact) 6.dp else 16.dp))
+            Text(
+                label,
+                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -814,7 +878,7 @@ private fun CenteredHeroCard(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun NoNetworkState() {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(520.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth()) {
         Icon(Icons.Rounded.WifiOff, contentDescription = null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(20.dp))
         Text(
@@ -839,7 +903,7 @@ private fun LocalFilesContent(
 ) {
     when {
         !hasStorage -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(480.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth()) {
                 Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(24.dp))
                 Text(stringResource(R.string.tv_receive_allow_storage_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -870,7 +934,7 @@ private fun LocalFilesContent(
         }
 
         downloads.isEmpty() -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(520.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth()) {
                 Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))
                 Text(stringResource(R.string.tv_receive_no_apks), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -1004,12 +1068,15 @@ private fun HeroPendingCard(
     val context = LocalContext.current
     val meta = apk.metadata
     val shape = RoundedCornerShape(28.dp)
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
     // Land focus on Install now that the button is composed (the crossfade is done).
     LaunchedEffect(Unit) { runCatching { installFocus.requestFocus() } }
     Surface(
         onClick = onInstall,
         modifier = Modifier
-            .width(600.dp)
+            .padding(horizontal = 16.dp)
+            .widthIn(max = 600.dp)
+            .fillMaxWidth()
             .clip(shape),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
@@ -1019,13 +1086,16 @@ private fun HeroPendingCard(
             focusedContentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
-        Row(Modifier.padding(32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(if (compact) 16.dp else 32.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             val icon = meta?.icon
             if (icon != null) {
                 Image(
                     bitmap = icon.asImageBitmap(),
                     contentDescription = null,
-                    modifier = Modifier.size(120.dp).clip(RoundedCornerShape(20.dp))
+                    modifier = Modifier.size(if (compact) 72.dp else 120.dp).clip(RoundedCornerShape(20.dp))
                 )
             } else {
                 Box(
@@ -1035,7 +1105,7 @@ private fun HeroPendingCard(
                     Text("APK", style = MaterialTheme.typography.displayMedium)
                 }
             }
-            Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(if (compact) 14.dp else 32.dp))
             Column(Modifier.weight(1f)) {
                 Text(meta?.appName ?: apk.fileName, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 if (meta != null) {
@@ -1189,7 +1259,10 @@ private fun ApkDetailsDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(480.dp),
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             colors = SurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surface,

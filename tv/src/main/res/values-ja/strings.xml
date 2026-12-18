@@ -1,4 +1,4 @@
-<resources>    <string name="app_name">ユニバーサルインストーラー</string>
+<resources>    <string name="app_name">通用安装</string>
     <string name="tv_receive_from_phone">電話から受信</string>
     <string name="tv_receive_starting">受信機を起動中…</string>
     <string name="tv_receive_installing">%s をインストールしています…</string>
@@ -8,11 +8,11 @@
     <string name="tv_receive_install">インストール</string>
     <string name="tv_receive_dismiss">却下する</string>
     <string name="tv_receive_allow_storage_title">ストレージへのアクセスを許可する</string>
-    <string name="tv_receive_allow_storage_subtitle">このテレビに既にダウンロードされている APK を一覧表示するには</string>
+    <string name="tv_receive_allow_storage_subtitle">この设备に既にダウンロードされている APK を一覧表示するには</string>
     <string name="tv_receive_no_apks">ストレージに APK ファイルが見つかりません</string>
     <string name="tv_settings_title">設定</string>
     <string name="tv_settings_section_about">について</string>
-    <string name="tv_settings_app_name">ユニバーサルインストーラー</string>
+    <string name="tv_settings_app_name">通用安装</string>
     <string name="tv_settings_app_tagline">どこにでも何でもインストール</string>
     <string name="tv_settings_version">バージョン %s</string>
     <string name="tv_settings_section_install">インストール</string>
@@ -24,8 +24,8 @@
     <string name="tv_settings_section_appearance">外観</string>
     <string name="tv_settings_section_language">言語</string>
     <string name="tv_settings_section_project">プロジェクト</string>
-    <string name="tv_settings_open_source_title">オープンソース</string>
-    <string name="tv_settings_scan_to_view">スキャンしてプロジェクトを表示する</string>
+    <string name="tv_settings_open_source_title">Contact</string>
+    <string name="tv_settings_scan_to_view"></string>
     <string name="tv_manage_title">インストールされているアプリ</string>
     <string name="tv_manage_filter_user">ユーザー</string>
     <string name="tv_manage_filter_system">システム</string>
@@ -63,7 +63,7 @@
     <string name="tv_receive_retry">再試行</string>
     <string name="tv_receive_scanning">ストレージをスキャン中…</string>
     <string name="tv_receive_rescan">再スキャン</string>
-    <string name="tv_receive_no_network">アプリを受信するにはこのテレビをWi-Fiに接続してください</string>
+    <string name="tv_receive_no_network">アプリを受信するにはこの设备をWi-Fiに接続してください</string>
     <string name="tv_settings_silent_install_title">サイレントインストール (Root)</string>
     <string name="tv_settings_silent_install_on">オン · システムダイアログなしでインストール</string>
     <string name="tv_settings_silent_install_off">オフ · システムインストーラーダイアログを使用</string>
@@ -84,7 +84,7 @@
     <string name="tv_language_title">言語</string>
     <string name="tv_receive_receiving_title">スマートフォンからパッケージを受信中…</string>
     <string name="tv_receive_device_connected_title">デバイスが接続されました</string>
-    <string name="tv_receive_device_connected_subtitle">デバイス上の APK ファイルを選択またはドラッグして、この TV に送信してください</string>
+    <string name="tv_receive_device_connected_subtitle">デバイス上の APK ファイルを選択またはドラッグして、この 设备 に送信してください</string>
     <string name="tv_receive_code_label">コード:</string>
     <string name="tv_receive_step_app">📱 Androidアプリ: アプリを開いてすぐに接続</string>
     <string name="tv_receive_step_web">🌐 iPhone / PC: QRコードをスキャンまたは上記リンクを開く</string>

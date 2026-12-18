@@ -147,23 +147,25 @@ fun ManageScreen(
     }
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    Row(modifier = Modifier.fillMaxSize()) {
-        // Left Column: Apps List (with Sidebar Background)
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+
+    val listPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Column(
-            modifier = Modifier
-                .weight(1.1f)
-                .fillMaxHeight()
+            modifier = paneModifier
                 .background(MaterialTheme.colorScheme.surface) // Darker sidebar background
-                .padding(horizontal = 32.dp, vertical = 40.dp)
+                .padding(
+                    horizontal = if (compact) 14.dp else 32.dp,
+                    vertical = if (compact) 12.dp else 40.dp
+                )
         ) {
             Text(
                 text = stringResource(R.string.tv_manage_title),
-                style = MaterialTheme.typography.displaySmall,
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold
             )
-            
-            Spacer(Modifier.height(24.dp))
+
+            Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
 
             // Search and Filter Bar
             Row(
@@ -236,7 +238,7 @@ fun ManageScreen(
                 )
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
 
             LazyColumn(
                 // focusGroup + focusRestorer is what Compose for TV provides instead of
@@ -246,7 +248,7 @@ fun ManageScreen(
                     .fillMaxSize()
                     .focusRestorer()
                     .focusGroup(),
-                contentPadding = PaddingValues(bottom = 64.dp),
+                contentPadding = PaddingValues(bottom = if (compact) 24.dp else 64.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (uiState.isLoading) {
@@ -281,14 +283,16 @@ fun ManageScreen(
                 }
             }
         }
+    }
 
-        // Right Column: Details & Actions (Main Content Background)
+    val detailPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Column(
-            modifier = Modifier
-                .weight(0.9f)
-                .fillMaxHeight()
+            modifier = paneModifier
                 .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 48.dp, vertical = 48.dp)
+                .padding(
+                    horizontal = if (compact) 16.dp else 48.dp,
+                    vertical = if (compact) 12.dp else 48.dp
+                )
         ) {
             AnimatedContent(
                 targetState = focusedApp,
@@ -303,11 +307,11 @@ fun ManageScreen(
                     ) {
                         Text(
                             text = app.appName,
-                            style = MaterialTheme.typography.displaySmall,
+                            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
                             color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.SemiBold
                         )
-                        
+
                         Spacer(Modifier.height(12.dp))
                         
                         Text(
@@ -321,7 +325,7 @@ fun ManageScreen(
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
                         )
 
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
 
                         // Metadata first — non-focusable, so it must sit ABOVE the actions,
                         // otherwise D-pad can't scroll past the last action to reveal it.
@@ -329,7 +333,7 @@ fun ManageScreen(
                         if (app.isSystemApp) InfoBlock(label = stringResource(R.string.tv_manage_type), value = stringResource(R.string.tv_manage_system_app))
                         if (!app.enabled) InfoBlock(label = stringResource(R.string.tv_manage_status), value = stringResource(R.string.tv_manage_status_disabled))
 
-                        Spacer(Modifier.height(32.dp))
+                        Spacer(Modifier.height(if (compact) 16.dp else 32.dp))
 
                         // Actions — kept last so every focusable row is reachable by D-pad (the
                         // non-focusable metadata above never traps focus). Privileged rows appear
@@ -422,6 +426,19 @@ fun ManageScreen(
         }
     }
 
+    if (compact) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            listPane(Modifier.weight(1.65f).fillMaxWidth())
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)))
+            detailPane(Modifier.weight(1f).fillMaxWidth())
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxSize()) {
+            listPane(Modifier.weight(1.1f).fillMaxHeight())
+            detailPane(Modifier.weight(0.9f).fillMaxHeight())
+        }
+    }
+
         // Screen-level status pill: privileged-action results + extract progress/outcome.
         // Rendered as an overlay so it (and its focusable Dismiss/Retry) is always reachable,
         // never a non-focusable dead zone below the scrolling action list.
@@ -496,6 +513,7 @@ private fun AppListRow(
             
             Text(
                 text = app.appName,
+                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -635,7 +653,7 @@ private fun ConfirmDialog(
 
     Dialog(onDismissRequest = onCancel) {
         Surface(
-            modifier = Modifier.widthIn(min = 420.dp, max = 560.dp),
+            modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             colors = SurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -764,7 +782,7 @@ private fun DetailEmptyState(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(420.dp),
+        modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp).fillMaxWidth(),
     ) {
         Icon(
             icon,

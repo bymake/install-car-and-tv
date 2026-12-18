@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Send App to TV - Universal Installer</title>
+    <title>发送应用到设备 - 通用安装</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -185,8 +185,8 @@
         <div class="icon">
             <img src="/logo.png" alt="Logo">
         </div>
-        <h1>Send to TV</h1>
-        <p class="subtitle">Install an app directly on your TV<br>without typing URLs</p>
+        <h1>发送到设备</h1>
+        <p class="subtitle">直接把应用装到设备上<br>不用输入网址</p>
         
         <form id="uploadForm">
             <div class="upload-area" id="dropZone">
@@ -194,8 +194,8 @@
                 <div class="upload-icon">
                     <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
                 </div>
-                <div class="upload-text">Click to select or drag & drop</div>
-                <div class="upload-hint">Supports .apk, .apks, .xapk, .apkm files</div>
+                <div class="upload-text">点击选择，或把文件拖到这里</div>
+                <div class="upload-hint">支持 .apk、.apks、.xapk、.apkm 文件</div>
             </div>
             
             <div class="file-info" id="fileInfo">
@@ -209,32 +209,32 @@
             <div class="progress-container" id="progressContainer">
                 <div class="progress-header">
                     <span class="progress-pct-big" id="progressPercent">0%</span>
-                    <span class="progress-speed" id="progressSpeed">Uploading…</span>
+                    <span class="progress-speed" id="progressSpeed">上传中…</span>
                 </div>
                 <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-                <div class="progress-text"><span id="progressBytes">0 MB / 0 MB</span><span>Transferring to TV…</span></div>
+                <div class="progress-text"><span id="progressBytes">0 MB / 0 MB</span><span>正在传输到设备…</span></div>
             </div>
             
-            <button type="submit" id="submitBtn" disabled>Send App Now</button>
-            <button type="button" id="disconnectBtn" style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); color: #EF4444; margin-top: 12px; box-shadow: none;">Disconnect from TV</button>
+            <button type="submit" id="submitBtn" disabled>立即发送</button>
+            <button type="button" id="disconnectBtn" style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); color: #EF4444; margin-top: 12px; box-shadow: none;">断开与设备的连接</button>
         </form>
         
         <div class="success-state" id="successState">
             <div class="success-icon">
                 <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
             </div>
-            <h2>Sent Successfully</h2>
-            <p class="subtitle" style="margin-bottom:0">Please confirm the installation on your TV screen.</p>
-            <button style="margin-top:24px" onclick="location.reload()">Send Another App</button>
+            <h2>发送成功</h2>
+            <p class="subtitle" style="margin-bottom:0">请在设备屏幕上确认安装。</p>
+            <button style="margin-top:24px" onclick="location.reload()">再发一个应用</button>
         </div>
 
         <div class="success-state" id="disconnectedState">
             <div class="success-icon" style="background: rgba(239, 68, 68, 0.1); color: #EF4444;">
                 <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>
             </div>
-            <h2>Disconnected</h2>
-            <p class="subtitle" style="margin-bottom:0">You have been disconnected from the TV.<br>Scan the QR code on TV again to reconnect.</p>
-            <button style="margin-top:24px" onclick="location.reload()">Reconnect</button>
+            <h2>已断开连接</h2>
+            <p class="subtitle" style="margin-bottom:0">你已与设备断开连接。<br>请在设备上重新扫描二维码连接。</p>
+            <button style="margin-top:24px" onclick="location.reload()">重新连接</button>
         </div>
     </div>
     
@@ -274,8 +274,8 @@
         fileInput.addEventListener('change', handleFileSelect);
         
         function formatBytes(bytes) {
-            if (bytes === 0) return '0 Bytes';
-            const k = 1024, sizes = ['Bytes', 'KB', 'MB', 'GB'], i = Math.floor(Math.log(bytes) / Math.log(k));
+            if (bytes === 0) return '0 字节';
+            const k = 1024, sizes = ['字节', 'KB', 'MB', 'GB'], i = Math.floor(Math.log(bytes) / Math.log(k));
             return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
         }
         
@@ -327,13 +327,13 @@
                     document.querySelector('p.subtitle').style.display = 'none';
                     document.querySelector('.icon').style.display = 'none';
                 } else {
-                    alert('Upload failed: ' + xhr.responseText);
+                    alert('上传失败：' + xhr.responseText);
                     submitBtn.style.display = 'block';
                     progressContainer.classList.remove('active');
                 }
             };
             xhr.onerror = () => {
-                alert('Connection error');
+                alert('连接失败');
                 submitBtn.style.display = 'block';
                 progressContainer.classList.remove('active');
             };

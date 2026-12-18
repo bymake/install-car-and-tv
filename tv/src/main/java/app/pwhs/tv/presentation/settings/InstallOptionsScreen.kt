@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -50,9 +51,14 @@ fun InstallOptionsScreen(onBack: () -> Unit) {
     fun set(key: androidx.datastore.preferences.core.Preferences.Key<Boolean>, value: Boolean) = scope.launch {
         context.dataStore.updateData { it.toMutablePreferences().apply { this[key] = value } }
     }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 48.dp), contentPadding = PaddingValues(32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = if (compact) 16.dp else 48.dp),
+        contentPadding = PaddingValues(if (compact) 14.dp else 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         item { Surface(onClick = onBack, scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) { Icon(Icons.Default.ArrowBack, "Back") } }
-        item { Text("Install options", style = MaterialTheme.typography.displaySmall) }
+        item { Text("Install options", style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall) }
         item { Text("These options are stored separately for Shizuku and Root.", style = MaterialTheme.typography.bodyLarge) }
         item { Text("Shizuku", style = MaterialTheme.typography.headlineSmall) }
         item { Text(if (shizukuReady) "Ready" else "Unavailable — start Shizuku and grant permission first", style = MaterialTheme.typography.bodyMedium) }
@@ -84,11 +90,21 @@ private fun OptionRow(label: String, checked: Boolean, enabled: Boolean, onClick
             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .42f),
         )
     val content: @Composable () -> Unit = {
+        val compact = app.pwhs.tv.LocalTvCompactLayout.current
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = if (compact) 14.dp else 24.dp,
+                vertical = if (compact) 10.dp else 16.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.titleLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .45f))
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .45f)
+            )
             Switch(checked = checked, enabled = enabled, onCheckedChange = { onClick() })
         }
     }
