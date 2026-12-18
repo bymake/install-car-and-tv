@@ -97,6 +97,8 @@ import app.pwhs.tv.R
 import app.pwhs.tv.formatSize
 import app.pwhs.tv.ui.components.QrCode
 import app.pwhs.tv.ui.components.CompactPageHeader
+import app.pwhs.tv.ui.components.AppleButtonSurface
+import app.pwhs.tv.ui.components.AppleTvButton
 import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.ui.components.TouchButton
 import java.io.File
@@ -437,17 +439,18 @@ private fun InstallStatusOverlay(
                                 )
                             } else {
                             val btnShape = CircleShape
-                            Button(
+                            AppleTvButton(
+                                text = stringResource(R.string.tv_receive_retry),
                                 onClick = onRetry,
-                                shape = ButtonDefaults.shape(btnShape),
-                                modifier = Modifier.clip(btnShape).focusRequester(retryFocus)
-                            ) { Text(stringResource(R.string.tv_receive_retry)) }
-                            Button(
+                                modifier = Modifier.focusRequester(retryFocus),
+                                shape = btnShape,
+                            )
+                            AppleTvButton(
+                                text = stringResource(R.string.tv_receive_dismiss),
                                 onClick = onDismiss,
-                                shape = ButtonDefaults.shape(btnShape),
-                                modifier = Modifier.clip(btnShape),
-                                colors = ButtonDefaults.colors(containerColor = content.copy(alpha = 0.15f), contentColor = content)
-                            ) { Text(stringResource(R.string.tv_receive_dismiss)) }
+                                primary = false,
+                                shape = btnShape,
+                            )
                             }
                         }
                     }
@@ -466,11 +469,11 @@ private fun CompactSegmentTab(
     modifier: Modifier = Modifier,
 ) {
     val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    TouchBox(
+    AppleButtonSurface(
         onClick = onClick,
+        primary = selected,
         modifier = modifier.heightIn(min = 44.dp),
         shape = RoundedCornerShape(12.dp),
-        backgroundColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -780,25 +783,14 @@ private fun ConnectedDeviceCard(
                     icon = Icons.Rounded.LinkOff,
                 )
             } else {
-            Button(
+            AppleTvButton(
+                text = stringResource(R.string.tv_receive_btn_disconnect),
                 onClick = onDisconnect,
-                colors = ButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                    focusedContainerColor = MaterialTheme.colorScheme.error
-                ),
-                shape = ButtonDefaults.shape(shape = RoundedCornerShape(12.dp))
-            ) {
-                Icon(
-                    Icons.Rounded.LinkOff,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(R.string.tv_receive_btn_disconnect),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
+                primary = false,
+                destructive = true,
+                icon = Icons.Rounded.LinkOff,
+                shape = RoundedCornerShape(12.dp),
+            )
             }
         }
     }
@@ -986,13 +978,11 @@ private fun LocalFilesContent(
                     )
                 } else {
                 val shape = CircleShape
-                Button(
+                AppleTvButton(
+                    text = stringResource(R.string.tv_receive_grant_all_files),
                     onClick = onGrantPermission,
-                    shape = ButtonDefaults.shape(shape),
-                    modifier = Modifier.clip(shape)
-                ) {
-                    Text(stringResource(R.string.tv_receive_grant_all_files))
-                }
+                    shape = shape,
+                )
                 }
             }
         }
@@ -1044,28 +1034,19 @@ private fun LocalFilesContent(
                 } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     val shape = CircleShape
-                    Button(
+                    AppleTvButton(
+                        text = stringResource(R.string.tv_receive_rescan),
                         onClick = onRescan,
-                        shape = ButtonDefaults.shape(shape),
-                        modifier = Modifier.clip(shape),
-                        colors = ButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.tv_receive_rescan))
-                    }
-                    Button(
+                        primary = false,
+                        icon = Icons.Rounded.Refresh,
+                        shape = shape,
+                    )
+                    AppleTvButton(
+                        text = stringResource(R.string.tv_receive_from_phone),
                         onClick = onReceiveFromPhone,
-                        shape = ButtonDefaults.shape(shape),
-                        modifier = Modifier.clip(shape),
-                    ) {
-                        Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.tv_receive_from_phone))
-                    }
+                        icon = Icons.Rounded.PhoneAndroid,
+                        shape = shape,
+                    )
                 }
                 }
             }
@@ -1098,11 +1079,11 @@ private fun CompactEmptyButton(
     modifier: Modifier = Modifier,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-    TouchBox(
+    AppleButtonSurface(
         onClick = onClick,
+        primary = primary,
         modifier = modifier.height(38.dp),
         shape = RoundedCornerShape(11.dp),
-        backgroundColor = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1268,29 +1249,21 @@ private fun HeroPendingCard(
                         )
                     } else {
                     val btnShape = CircleShape
-                    Button(
+                    AppleTvButton(
+                        text = if (isInstalling) stringResource(R.string.tv_receive_installing_plain) else stringResource(R.string.tv_receive_install),
                         onClick = onInstall,
                         modifier = Modifier
                             .focusRequester(installFocus)
-                            .weight(1f)
-                            .clip(btnShape),
-                        shape = ButtonDefaults.shape(btnShape)
-                    ) {
-                        Text(if (isInstalling) stringResource(R.string.tv_receive_installing_plain) else stringResource(R.string.tv_receive_install), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                    }
-                    Button(
+                            .weight(1f),
+                        shape = btnShape,
+                    )
+                    AppleTvButton(
+                        text = stringResource(R.string.tv_receive_dismiss),
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(btnShape),
-                        shape = ButtonDefaults.shape(btnShape),
-                        colors = ButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    ) {
-                        Text(stringResource(R.string.tv_receive_dismiss), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                    }
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                        shape = btnShape,
+                    )
                     }
                 }
             }
@@ -1509,38 +1482,22 @@ private fun ApkDetailsDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                Button(
+                AppleTvButton(
+                    text = if (isInstalling) stringResource(R.string.tv_receive_installing_plain) else stringResource(R.string.tv_receive_install),
                     onClick = { onInstall(uri, isBundle, name, size) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(btnShape),
-                    shape = ButtonDefaults.shape(btnShape)
-                ) {
-                    Text(
-                        if (isInstalling) stringResource(R.string.tv_receive_installing_plain) else stringResource(R.string.tv_receive_install),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = btnShape,
+                )
 
                 Spacer(Modifier.height(12.dp))
 
-                Button(
+                AppleTvButton(
+                    text = stringResource(R.string.tv_manage_action_close),
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(btnShape),
-                    shape = ButtonDefaults.shape(btnShape),
-                    colors = ButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Text(
-                        stringResource(R.string.tv_manage_action_close),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
+                    primary = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = btnShape,
+                )
                 }
             }
         }

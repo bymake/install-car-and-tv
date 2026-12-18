@@ -31,6 +31,7 @@ import app.pwhs.core.data.local.SharedPrefsKeys
 import app.pwhs.core.data.local.dataStore
 import app.pwhs.core.util.RootShell
 import app.pwhs.tv.install.TvShizuku
+import app.pwhs.tv.ui.components.AppleButtonSurface
 import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.ui.components.TouchSwitch
 import androidx.compose.ui.platform.LocalContext
@@ -63,11 +64,25 @@ fun InstallOptionsScreen(onBack: () -> Unit) {
     ) {
         item {
             if (compact) {
-                TouchBox(onClick = onBack, modifier = Modifier, shape = RoundedCornerShape(12.dp), backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)) {
-                    Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(8.dp).size(20.dp))
+                AppleButtonSurface(
+                    onClick = onBack,
+                    primary = false,
+                    modifier = Modifier.size(42.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
                 }
             } else {
-                Surface(onClick = onBack, scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)) { Icon(Icons.Default.ArrowBack, "Back") }
+                AppleButtonSurface(
+                    onClick = onBack,
+                    primary = false,
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
         }
         item {
@@ -164,7 +179,7 @@ private fun OptionRow(label: String, checked: Boolean, enabled: Boolean, onClick
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .45f)
             )
-            Switch(checked = checked, enabled = enabled, onCheckedChange = { onClick() })
+            TouchSwitch(checked = checked, enabled = enabled, onCheckedChange = { if (enabled) onClick() }, compact = false)
         }
     }
     if (enabled) {

@@ -46,6 +46,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.pwhs.tv.R
+import app.pwhs.tv.LocalTvCompactLayout
 import app.pwhs.tv.ui.components.QrCode
 
 import androidx.compose.material.icons.Icons
@@ -76,6 +77,7 @@ import app.pwhs.tv.advanced.AppUpdater
 import app.pwhs.tv.ui.theme.accentSwatchColor
 import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.ui.components.TouchSwitch
+import app.pwhs.tv.ui.components.AppleButtonSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -154,7 +156,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .padding(horizontal = if (compact) 12.dp else 48.dp),
         contentPadding = PaddingValues(
-            top = if (compact) 10.dp else 32.dp,
+            top = if (compact) 0.dp else 32.dp,
             bottom = if (compact) 14.dp else 48.dp
         ),
         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp),
@@ -398,9 +400,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                                         color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    TouchBox(
+                                    AppleButtonSurface(
                                         onClick = {
-                                            if (updateDownloading) return@TouchBox
+                                            if (updateDownloading) return@AppleButtonSurface
                                             updateDownloading = true
                                             updateProgress = 0
                                             updateMessage = ""
@@ -423,8 +425,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                                             }
                                         },
                                         modifier = Modifier.height(24.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        backgroundColor = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(8.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -515,59 +516,34 @@ private fun ThemeOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val compact = app.pwhs.tv.LocalTvCompactLayout.current
-    if (compact) {
-        val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-        TouchBox(
-            onClick = onClick,
-            modifier = modifier.height(54.dp),
-            shape = RoundedCornerShape(12.dp),
-            backgroundColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = fg,
-                    maxLines = 1,
-                )
-            }
-        }
-        return
-    }
-    Surface(
+    val shape = RoundedCornerShape(if (LocalTvCompactLayout.current) 12.dp else 16.dp)
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    AppleButtonSurface(
         onClick = onClick,
-        modifier = modifier.clip(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            focusedContainerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-            focusedContentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
-        )
+        primary = selected,
+        modifier = modifier.then(if (LocalTvCompactLayout.current) Modifier.height(54.dp) else Modifier),
+        shape = shape,
+        contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.padding(if (compact) 10.dp else 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(if (LocalTvCompactLayout.current) 6.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 24.dp else 32.dp))
-            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(if (LocalTvCompactLayout.current) 18.dp else 32.dp),
+            )
+            Spacer(Modifier.height(if (LocalTvCompactLayout.current) 2.dp else 8.dp))
             Text(
                 label,
-                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                style = if (LocalTvCompactLayout.current) MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp, lineHeight = 13.sp)
+                else MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                color = fg,
+                maxLines = 1,
             )
         }
     }

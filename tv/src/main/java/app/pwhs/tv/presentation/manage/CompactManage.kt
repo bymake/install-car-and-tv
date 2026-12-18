@@ -68,6 +68,7 @@ import app.pwhs.core.domain.InstalledApp
 import app.pwhs.tv.R
 import app.pwhs.tv.formatSize
 import app.pwhs.tv.rememberAppIcon
+import app.pwhs.tv.ui.components.AppleButtonSurface
 import app.pwhs.tv.ui.components.CompactPageHeader
 import app.pwhs.tv.ui.components.TouchBox
 
@@ -239,12 +240,11 @@ internal fun CompactManagePane(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun SmallChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    TouchBox(
+    AppleButtonSurface(
         onClick = onClick,
+        primary = selected,
         modifier = Modifier.height(24.dp),
         shape = RoundedCornerShape(12.dp),
-        backgroundColor = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -513,19 +513,19 @@ private fun SheetButton(
     destructive: Boolean = false,
     shape: Shape = RoundedCornerShape(9.dp),
 ) {
-    TouchBox(
+    AppleButtonSurface(
         onClick = onClick,
+        primary = false,
+        destructive = destructive,
         modifier = modifier.height(32.dp),
         shape = shape,
-        backgroundColor = if (destructive) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-        else MaterialTheme.colorScheme.surface,
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, lineHeight = 13.sp),
             fontWeight = FontWeight.SemiBold,
-            color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            color = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -537,18 +537,18 @@ private fun SheetButton(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun SheetLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TouchBox(
+    AppleButtonSurface(
         onClick = onClick,
+        primary = false,
         modifier = modifier.height(24.dp),
         shape = RoundedCornerShape(7.dp),
-        backgroundColor = Color.Transparent,
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
     }

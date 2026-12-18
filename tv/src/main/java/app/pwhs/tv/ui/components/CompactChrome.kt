@@ -29,7 +29,7 @@ fun CompactPageHeader(
 ) {
     val context = LocalContext.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+        modifier = modifier.fillMaxWidth().height(46.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -39,18 +39,18 @@ fun CompactPageHeader(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        TouchBox(
+        AppleButtonSurface(
             onClick = { (context as? Activity)?.finish() },
+            primary = false,
             modifier = Modifier.height(30.dp),
             shape = RoundedCornerShape(15.dp),
-            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "退出",
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }

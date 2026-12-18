@@ -85,24 +85,18 @@ fun TouchButton(
     icon: ImageVector? = null,
     compact: Boolean = false,
 ) {
-    val bg = when {
-        destructive && enabled -> MaterialTheme.colorScheme.error
-        primary && enabled -> MaterialTheme.colorScheme.primary
-        primary && !enabled -> MaterialTheme.colorScheme.surfaceVariant
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-    }
     val fg = when {
         destructive -> MaterialTheme.colorScheme.onError
-        primary && enabled -> MaterialTheme.colorScheme.onPrimary
-        primary && !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        primary -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurface
     }
-    TouchBox(
+    AppleButtonSurface(
         onClick = onClick,
         enabled = enabled,
+        primary = primary,
+        destructive = destructive,
         modifier = modifier.heightIn(min = if (compact) 40.dp else 48.dp).defaultMinSize(minWidth = if (compact) 64.dp else 88.dp),
         shape = RoundedCornerShape(14.dp),
-        backgroundColor = bg,
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -126,7 +120,7 @@ fun TouchButton(
     }
 }
 
-/** Touch-friendly Material switch. */
+/** Shared glossy slide switch (Apple-style, project accent colours). */
 @Composable
 fun TouchSwitch(
     checked: Boolean,
@@ -135,24 +129,13 @@ fun TouchSwitch(
     enabled: Boolean = true,
     compact: Boolean = false,
 ) {
-    val trackColor = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-    val thumbColor = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    TouchBox(
-        onClick = { if (enabled) onCheckedChange(!checked) },
+    AppleSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
         enabled = enabled,
-        modifier = modifier.width(if (compact) 40.dp else 52.dp).height(if (compact) 22.dp else 30.dp),
-        shape = CircleShape,
-        backgroundColor = trackColor,
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(if (compact) 2.dp else 3.dp)
-                .size(if (compact) 18.dp else 24.dp)
-                .clip(CircleShape)
-                .background(thumbColor),
-        )
-    }
+        compact = compact,
+    )
 }
 
 /** Touch-friendly scrollable chip used for filters / sort options. */
@@ -163,11 +146,11 @@ fun TouchChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TouchBox(
+    AppleButtonSurface(
         onClick = onClick,
+        primary = selected,
         modifier = modifier.heightIn(min = 36.dp),
         shape = RoundedCornerShape(18.dp),
-        backgroundColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         contentAlignment = Alignment.Center,
     ) {
         Text(

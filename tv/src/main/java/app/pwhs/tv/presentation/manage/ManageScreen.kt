@@ -81,6 +81,8 @@ import app.pwhs.core.domain.InstalledApp
 import app.pwhs.tv.R
 import app.pwhs.tv.formatSize
 import app.pwhs.tv.rememberAppIcon
+import app.pwhs.tv.ui.components.AppleButtonSurface
+import app.pwhs.tv.ui.components.AppleTvButton
 import app.pwhs.tv.ui.components.TouchBox
 import app.pwhs.tv.ui.components.TouchButton
 import app.pwhs.tv.ui.components.TouchChip
@@ -700,22 +702,13 @@ private fun ActionItem(
 @Composable
 private fun SmallFilterChip(selected: Boolean, label: String, onClick: () -> Unit) {
     val shape = CircleShape
-    Button(
+    AppleTvButton(
+        text = label,
         onClick = onClick,
-        shape = ButtonDefaults.shape(shape),
-        scale = ButtonDefaults.scale(focusedScale = 1.05f),
-        // Theme-aware fills (Color.Gray/Color.White were invisible / low-contrast on the
-        // light-mode white sidebar) with a clear primary focus highlight.
-        colors = ButtonDefaults.colors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedContainerColor = MaterialTheme.colorScheme.primary,
-            focusedContentColor = MaterialTheme.colorScheme.onPrimary
-        ),
-        modifier = Modifier.height(48.dp).clip(shape)
-    ) {
-        Text(label, style = MaterialTheme.typography.titleSmall)
-    }
+        primary = selected,
+        shape = shape,
+        modifier = Modifier.height(48.dp),
+    )
 }
 
 @Composable
@@ -816,21 +809,20 @@ private fun ConfirmDialog(
                         )
                     } else {
                     val btnShape = RoundedCornerShape(14.dp)
-                    Button(
+                    AppleTvButton(
+                        text = stringResource(R.string.tv_manage_confirm_yes),
                         onClick = onConfirm,
-                        modifier = Modifier.weight(1f).clip(btnShape),
-                        shape = ButtonDefaults.shape(btnShape),
-                        colors = ButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                    ) { Text(stringResource(R.string.tv_manage_confirm_yes), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
-                    Button(
+                        destructive = true,
+                        modifier = Modifier.weight(1f),
+                        shape = btnShape,
+                    )
+                    AppleTvButton(
+                        text = stringResource(R.string.tv_manage_confirm_cancel),
                         onClick = onCancel,
-                        modifier = Modifier.weight(1f).clip(btnShape).focusRequester(cancelFocus),
-                        shape = ButtonDefaults.shape(btnShape),
-                        colors = ButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    ) { Text(stringResource(R.string.tv_manage_confirm_cancel), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+                        primary = false,
+                        modifier = Modifier.weight(1f).focusRequester(cancelFocus),
+                        shape = btnShape,
+                    )
                     }
                 }
             }
@@ -911,28 +903,28 @@ private fun ManageStatusOverlay(
                 if (isError) {
                     Spacer(Modifier.width(12.dp))
                     if (pillCompact) {
-                        TouchBox(
+                        AppleButtonSurface(
                             onClick = onErrorDismiss,
+                            primary = false,
                             modifier = Modifier.height(26.dp),
                             shape = RoundedCornerShape(8.dp),
-                            backgroundColor = content.copy(alpha = 0.15f),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = stringResource(R.string.tv_receive_dismiss),
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                                color = content,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 10.dp),
                             )
                         }
                     } else {
                     val btnShape = CircleShape
-                    Button(
+                    AppleTvButton(
+                        text = stringResource(R.string.tv_receive_dismiss),
                         onClick = onErrorDismiss,
-                        shape = ButtonDefaults.shape(btnShape),
-                        modifier = Modifier.clip(btnShape),
-                        colors = ButtonDefaults.colors(containerColor = content.copy(alpha = 0.15f), contentColor = content),
-                    ) { Text(stringResource(R.string.tv_receive_dismiss)) }
+                        primary = false,
+                        shape = btnShape,
+                    )
                     }
                 }
             }
@@ -971,9 +963,7 @@ private fun DetailEmptyState(
                 TouchButton(text = actionLabel, onClick = onAction, compact = true)
             } else {
             val shape = CircleShape
-            Button(onClick = onAction, shape = ButtonDefaults.shape(shape), modifier = Modifier.clip(shape)) {
-                Text(actionLabel)
-            }
+            AppleTvButton(onClick = onAction, text = actionLabel, shape = shape)
             }
         }
     }
