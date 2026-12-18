@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
@@ -44,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -87,6 +91,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var statusLine by remember { mutableStateOf("") }
 
     // 功能 6
     var mediaTakeover by remember { mutableStateOf(AdvancedPrefs.mediaTakeover(context)) }
@@ -115,6 +120,21 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
 
     fun api(): AdvancedApi = AdvancedApi(AdvancedPrefs.baseUrl(context), AdvancedPrefs.token(context))
 
+    fun isConnectionError(raw: String): Boolean =
+        raw.contains("Failed to connect", ignoreCase = true) ||
+            raw.contains("timed out", ignoreCase = true) ||
+            raw.contains("Unable to resolve", ignoreCase = true) ||
+            raw.contains("无法连接")
+
+    fun friendlyError(err: Throwable?): String {
+        val raw = err?.message.orEmpty()
+        return when {
+            raw.contains("用户名或密码") || raw.contains("用户名或密码错误") -> "用户名或密码错误"
+            isConnectionError(raw) -> "无法连接 API 服务，请确认电脑端 server.py 正在运行且网络可达"
+            else -> raw.ifBlank { err?.javaClass?.simpleName ?: "未知错误" }
+        }
+    }
+
     fun persistWheel() {
         AdvancedPrefs.saveWheel(
             context, mediaTakeover, forwardEnabled,
@@ -131,7 +151,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
             val result = withContext(Dispatchers.IO) { runCatching { block() } }
             busy = false
             val err = result.exceptionOrNull()
-            message = if (err != null) "$label 失败：${err.message}" else result.getOrNull().orEmpty()
+            message = if (err != null) "$label 失败：${friendlyError(err)}" else result.getOrNull().orEmpty()
         }
     }
 
@@ -153,13 +173,29 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     }
 
     fun refreshStatus() {
-        runAction("刷新") {
-            val api = api()
-            val link = api.seatHeatLink()
-            applyLinkJson(link)
-            val device = api.deviceStatus().optJSONObject("device")
-            val state = device?.optString("state").orEmpty()
-            "已连接 · 设备 $state"
+        if (busy) return
+        scope.launch {
+            busy = true
+            statusLine = "正在同步…"
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val api = api()
+                    val link = api.seatHeatLink()
+                    val device = api.deviceStatus().optJSONObject("device")
+                    link to device?.optString("state").orEmpty()
+                }
+            }
+            busy = false
+            val err = result.exceptionOrNull()
+            if (err != null) {
+                statusLine = "连接异常"
+                message = "刷新失败：${friendlyError(err)}"
+            } else {
+                val (link, state) = result.getOrThrow()
+                applyLinkJson(link)
+                statusLine = "已连接 · 设备 ${state.ifBlank { "-" }}"
+                message = ""
+            }
         }
     }
 
@@ -182,337 +218,329 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
         CompactPageHeader(title = "高级")
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (!loggedIn) {
                 item {
-                    SectionCard("连接本地 API") {
-                        CompactField("API 地址", baseUrl, { baseUrl = it }, "http://192.168.1.10:8090")
-                        Spacer(Modifier.height(6.dp))
-                        CompactField("用户名", username, { username = it }, "admin")
-                        Spacer(Modifier.height(6.dp))
-                        CompactField("密码", password, { password = it }, "密码", password = true)
-                        Spacer(Modifier.height(8.dp))
-                        AdvButton(
-                            text = if (busy) "登录中…" else "登录",
-                            onClick = {
-                                if (busy) return@AdvButton
-                                scope.launch {
-                                    busy = true
-                                    message = "登录中…"
-                                    val res = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            AdvancedPrefs.setBaseUrl(context, baseUrl)
-                                            val json = AdvancedApi(baseUrl, null).login(username.trim(), password)
-                                            AdvancedPrefs.saveSession(
-                                                context,
-                                                username.trim(),
-                                                json.optString("access_token"),
-                                                json.optLong("expires_in", 28800),
-                                            )
-                                            true
-                                        }
-                                    }
-                                    busy = false
-                                    val err = res.exceptionOrNull()
-                                    if (err != null) {
-                                        message = "登录失败：${err.message}"
-                                    } else {
-                                        loggedIn = true
-                                        message = ""
+                    LoginPanel(
+                        baseUrl = baseUrl,
+                        onBaseUrlChange = { baseUrl = it },
+                        username = username,
+                        onUsernameChange = { username = it },
+                        password = password,
+                        onPasswordChange = { password = it },
+                        busy = busy,
+                        error = message,
+                        onLogin = {
+                            if (busy) return@LoginPanel
+                            scope.launch {
+                                busy = true
+                                message = ""
+                                val res = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        AdvancedPrefs.setBaseUrl(context, baseUrl.trim())
+                                        val json = AdvancedApi(baseUrl.trim(), null).login(username.trim(), password)
+                                        AdvancedPrefs.saveSession(
+                                            context,
+                                            username.trim(),
+                                            json.optString("access_token"),
+                                            json.optLong("expires_in", 28800),
+                                        )
+                                        true
                                     }
                                 }
-                            },
-                            enabled = !busy,
-                            compact = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (message.isNotBlank()) {
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                message,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                                color = if (message.contains("失败") || message.contains("无法") || message.contains("错误"))
-                                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+                                busy = false
+                                val err = res.exceptionOrNull()
+                                if (err != null) {
+                                    message = "登录失败：${friendlyError(err)}"
+                                } else {
+                                    password = ""
+                                    message = ""
+                                    statusLine = "正在同步…"
+                                    loggedIn = true
+                                }
+                            }
+                        },
+                    )
                 }
             } else {
                 item {
-                    SectionCard("账号与连接") {
-                        Text(
-                            "${AdvancedPrefs.username(context)} · $baseUrl",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AdvButton(
-                                text = "刷新",
-                                onClick = { refreshStatus() },
-                                enabled = !busy,
-                                compact = true,
-                                icon = Icons.Rounded.Refresh,
-                                primary = false,
-                                modifier = Modifier.weight(1f),
-                            )
-                            AdvButton(
-                                text = "退出登录",
-                                onClick = {
-                                    AdvancedPrefs.clearSession(context)
-                                    loggedIn = false
-                                    message = "已退出登录"
-                                },
-                                compact = true,
-                                icon = Icons.Rounded.Logout,
-                                primary = false,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+                    AccountCard(
+                        username = AdvancedPrefs.username(context),
+                        baseUrl = baseUrl,
+                        status = statusLine,
+                        busy = busy,
+                        onRefresh = { refreshStatus() },
+                        onLogout = {
+                            AdvancedPrefs.clearSession(context)
+                            loggedIn = false
+                            password = ""
+                            message = ""
+                            statusLine = ""
+                        },
+                    )
                 }
             }
 
             if (loggedIn) {
-            item { SectionTitle("方向盘 · 功能 6") }
-            item {
-                SectionCard("媒体键与快捷键") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AdvButton("上一首", {
-                            runAction("上一首") { api().wheelMedia("previous").optString("ok") }
-                        }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                        AdvButton("下一首", {
-                            runAction("下一首") { api().wheelMedia("next").optString("ok") }
-                        }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AdvButton("188 微信键", {
-                            runAction("188") { api().wheelShortcut(188).optString("ok") }
-                        }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                        AdvButton("189 自定义键", {
-                            runAction("189") { api().wheelShortcut(189).optString("ok") }
-                        }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    SwitchRow("接管媒体键", mediaTakeover) {
-                        mediaTakeover = it
-                        persistWheel()
-                    }
-                    SwitchRow("转发 189 自定义键", customForwardEnabled) {
-                        customForwardEnabled = it
-                        persistWheel()
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "189 目标",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        AdvChip("座椅加热", customTarget == "seat_heat", {
-                            customTarget = "seat_heat"
-                            persistWheel()
-                        })
-                        AdvChip("旋转按钮", customTarget == "rotate", {
-                            customTarget = "rotate"
-                            persistWheel()
-                        })
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    AdvButton("保存方向盘配置", {
-                        runAction("保存方向盘配置") {
-                            val body = JSONObject()
-                                .put("media_takeover", mediaTakeover)
-                                .put("forward_enabled", forwardEnabled)
-                                .put("wechat_forward_enabled", AdvancedPrefs.wechatForwardEnabled(context))
-                                .put("wechat_target", AdvancedPrefs.wechatTarget(context))
-                                .put("custom_forward_enabled", customForwardEnabled)
-                                .put("custom_target", customTarget)
-                            api().putWheelConfig(body)
-                            "方向盘配置已保存"
+                item { SectionTitle(code = "06", title = "方向盘", caption = "媒体键 · 快捷键") }
+                item {
+                    SectionCard("媒体键与快捷键") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AdvButton("上一首", {
+                                runAction("上一首") { api().wheelMedia("previous").optString("ok") }
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
+                            AdvButton("下一首", {
+                                runAction("下一首") { api().wheelMedia("next").optString("ok") }
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }
-                    }, enabled = loggedIn && !busy, compact = true, modifier = Modifier.fillMaxWidth())
-                }
-            }
-
-            item { SectionTitle("座舱联动 · 功能 7") }
-            item {
-                SectionCard("CabinLink") {
-                    SwitchRow("开窗 → 关空调", openWindowCloseAc) {
-                        openWindowCloseAc = it
-                        AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                    }
-                    SwitchRow("关窗 → 开空调", closeWindowOpenAc) {
-                        closeWindowOpenAc = it
-                        AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                    }
-                    SwitchRow("开空调 → 关车窗", openAcCloseWindows) {
-                        openAcCloseWindows = it
-                        AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "保持",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        listOf(0, 10, 15, 20, 30, 45, 60).forEach { sec ->
-                            AdvChip("${sec}s", holdSeconds == sec, {
-                                holdSeconds = sec
-                                AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AdvButton("188 微信键", {
+                                runAction("188") { api().wheelShortcut(188).optString("ok") }
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
+                            AdvButton("189 自定义键", {
+                                runAction("189") { api().wheelShortcut(189).optString("ok") }
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SwitchRow("接管媒体键", mediaTakeover) {
+                            mediaTakeover = it
+                            persistWheel()
+                        }
+                        SwitchRow("转发 189 自定义键", customForwardEnabled) {
+                            customForwardEnabled = it
+                            persistWheel()
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "189 目标",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            AdvChip("座椅加热", customTarget == "seat_heat", {
+                                customTarget = "seat_heat"
+                                persistWheel()
+                            })
+                            AdvChip("旋转按钮", customTarget == "rotate", {
+                                customTarget = "rotate"
+                                persistWheel()
                             })
                         }
+                        Spacer(Modifier.height(7.dp))
+                        AdvButton("保存方向盘配置", {
+                            runAction("保存方向盘配置") {
+                                val body = JSONObject()
+                                    .put("media_takeover", mediaTakeover)
+                                    .put("forward_enabled", forwardEnabled)
+                                    .put("wechat_forward_enabled", AdvancedPrefs.wechatForwardEnabled(context))
+                                    .put("wechat_target", AdvancedPrefs.wechatTarget(context))
+                                    .put("custom_forward_enabled", customForwardEnabled)
+                                    .put("custom_target", customTarget)
+                                api().putWheelConfig(body)
+                                "方向盘配置已保存"
+                            }
+                        }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
                     }
-                    Spacer(Modifier.height(6.dp))
-                    AdvButton("保存座舱配置", {
-                        runAction("保存座舱配置") {
-                            val body = JSONObject()
-                                .put("open_window_close_ac", openWindowCloseAc)
-                                .put("close_window_open_ac", closeWindowOpenAc)
-                                .put("open_ac_close_windows", openAcCloseWindows)
-                                .put("hold_seconds", holdSeconds)
-                            api().putCabinConfig(body)
-                            "座舱配置已保存"
-                        }
-                    }, enabled = loggedIn && !busy, compact = true, modifier = Modifier.fillMaxWidth())
                 }
-            }
 
-            item { SectionTitle("座椅加热联动 · 功能 9") }
-            item {
-                SectionCard("温度联动与转速联动") {
-                    Text(
-                        "室外温度：$outsideTempText" + if (linkReason.isNotBlank()) "  · $linkReason" else "",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CompactField(
-                            label = "上报温度°C",
-                            value = tempReportText,
-                            onValueChange = { tempReportText = it },
-                            placeholder = "如 6.5",
-                            keyboardType = KeyboardType.Decimal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AdvButton("上报", {
-                            val v = tempReportText.trim().toFloatOrNull()
-                            if (v == null) {
-                                message = "请输入数字温度"
-                            } else {
-                                runAction("上报室外温度") {
-                                    val json = api().reportOutsideTemperature(v)
-                                    applyLinkJson(json)
-                                    outsideTempText = "${v}°C"
-                                    "室外温度已上报：${v}°C"
-                                }
+                item { SectionTitle(code = "07", title = "座舱联动", caption = "CabinLink") }
+                item {
+                    SectionCard("车窗与空调") {
+                        SwitchRow("开窗 → 关空调", openWindowCloseAc) {
+                            openWindowCloseAc = it
+                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                        }
+                        SwitchRow("关窗 → 开空调", closeWindowOpenAc) {
+                            closeWindowOpenAc = it
+                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                        }
+                        SwitchRow("开空调 → 关车窗", openAcCloseWindows) {
+                            openAcCloseWindows = it
+                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "保持",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            listOf(0, 10, 15, 20, 30, 45, 60).forEach { sec ->
+                                AdvChip("${sec}s", holdSeconds == sec, {
+                                    holdSeconds = sec
+                                    AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                                })
                             }
-                        }, enabled = loggedIn && !busy, compact = true, modifier = Modifier.weight(0.5f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    SwitchRow("室外温度联动", tempLinkEnabled) { tempLinkEnabled = it }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CompactField(
-                            label = "阈值°C",
-                            value = tempThresholdText,
-                            onValueChange = { tempThresholdText = it },
-                            placeholder = "10",
-                            keyboardType = KeyboardType.Decimal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AdvButton("保存联动", {
-                            val t = tempThresholdText.trim().toFloatOrNull()
-                            if (t == null) {
-                                message = "阈值必须是数字"
-                            } else {
-                                runAction("保存温度联动") {
-                                    val json = api().putSeatHeatLink(tempLinkEnabled, t)
-                                    applyLinkJson(json)
-                                    AdvancedPrefs.saveSeat(context, engineHeatEnabled, engineHeatLevel, tempLinkEnabled, t)
-                                    "温度联动已保存"
-                                }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        AdvButton("保存座舱配置", {
+                            runAction("保存座舱配置") {
+                                val body = JSONObject()
+                                    .put("open_window_close_ac", openWindowCloseAc)
+                                    .put("close_window_open_ac", closeWindowOpenAc)
+                                    .put("open_ac_close_windows", openAcCloseWindows)
+                                    .put("hold_seconds", holdSeconds)
+                                api().putCabinConfig(body)
+                                "座舱配置已保存"
                             }
-                        }, enabled = loggedIn && !busy, compact = true, modifier = Modifier.weight(0.8f))
+                        }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
                     }
-                    Spacer(Modifier.height(6.dp))
-                    SwitchRow("转速联动座椅加热", engineHeatEnabled) { engineHeatEnabled = it }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                }
+
+                item { SectionTitle(code = "09", title = "座椅加热联动", caption = "温度 · 转速") }
+                item {
+                    SectionCard("联动规则") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "室外温度",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                outsideTempText,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        if (linkReason.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                linkReason,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CompactField(
+                                label = "上报温度°C",
+                                value = tempReportText,
+                                onValueChange = { tempReportText = it },
+                                placeholder = "如 6.5",
+                                keyboardType = KeyboardType.Decimal,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AdvButton("上报", {
+                                val v = tempReportText.trim().toFloatOrNull()
+                                if (v == null) {
+                                    message = "请输入数字温度"
+                                } else {
+                                    runAction("上报室外温度") {
+                                        val json = api().reportOutsideTemperature(v)
+                                        applyLinkJson(json)
+                                        outsideTempText = "${v}°C"
+                                        "室外温度已上报：${v}°C"
+                                    }
+                                }
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(0.5f))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        SwitchRow("室外温度联动", tempLinkEnabled) { tempLinkEnabled = it }
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CompactField(
+                                label = "阈值°C",
+                                value = tempThresholdText,
+                                onValueChange = { tempThresholdText = it },
+                                placeholder = "10",
+                                keyboardType = KeyboardType.Decimal,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AdvButton("保存联动", {
+                                val t = tempThresholdText.trim().toFloatOrNull()
+                                if (t == null) {
+                                    message = "阈值必须是数字"
+                                } else {
+                                    runAction("保存温度联动") {
+                                        val json = api().putSeatHeatLink(tempLinkEnabled, t)
+                                        applyLinkJson(json)
+                                        AdvancedPrefs.saveSeat(context, engineHeatEnabled, engineHeatLevel, tempLinkEnabled, t)
+                                        "温度联动已保存"
+                                    }
+                                }
+                            }, enabled = !busy, compact = true, modifier = Modifier.weight(0.8f))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        SwitchRow("转速联动座椅加热", engineHeatEnabled) { engineHeatEnabled = it }
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "档位",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            (1..3).forEach { lv ->
+                                AdvChip("${lv}档", engineHeatLevel == lv, { engineHeatLevel = lv })
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AdvButton("保存座椅配置", {
+                                runAction("保存座椅配置") {
+                                    val body = JSONObject()
+                                        .put("engine_heat_enabled", engineHeatEnabled)
+                                        .put("engine_heat_level", engineHeatLevel)
+                                    api().putSeatHeatConfig(body)
+                                    AdvancedPrefs.saveSeat(
+                                        context, engineHeatEnabled, engineHeatLevel,
+                                        tempLinkEnabled, tempThresholdText.toFloatOrNull() ?: 10f,
+                                    )
+                                    "座椅配置已保存"
+                                }
+                            }, enabled = !busy, compact = true, modifier = Modifier.weight(1f))
+                            AdvButton("手动档位循环", {
+                                runAction("手动档位循环") {
+                                    api().seatHeatCycle(false)
+                                    "已触发座椅加热档位循环"
+                                }
+                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                item { SectionTitle(code = "SYS", title = "后台保活", caption = "前台服务 · 看门狗") }
+                item {
+                    SectionCard("持久化") {
+                        SwitchRow("后台保活（常驻通知）", backgroundEnabled) {
+                            backgroundEnabled = it
+                            AdvancedPrefs.setBackgroundEnabled(context, it)
+                            if (it) {
+                                AdvancedKeepAliveService.start(context)
+                                message = "后台保活已开启"
+                            } else {
+                                AdvancedKeepAliveService.stop(context)
+                                message = "后台保活已关闭"
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "档位",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                            "配置保存在本机 SharedPreferences；前台服务 + 10 分钟看门狗 + 开机自启。" +
+                                "当前状态：" + syncStatus.ifBlank { "等待同步" },
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        (1..3).forEach { lv ->
-                            AdvChip("${lv}档", engineHeatLevel == lv, { engineHeatLevel = lv })
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AdvButton("保存座椅配置", {
-                            runAction("保存座椅配置") {
-                                val body = JSONObject()
-                                    .put("engine_heat_enabled", engineHeatEnabled)
-                                    .put("engine_heat_level", engineHeatLevel)
-                                api().putSeatHeatConfig(body)
-                                AdvancedPrefs.saveSeat(
-                                    context, engineHeatEnabled, engineHeatLevel,
-                                    tempLinkEnabled, tempThresholdText.toFloatOrNull() ?: 10f,
-                                )
-                                "座椅配置已保存"
-                            }
-                        }, enabled = loggedIn && !busy, compact = true, modifier = Modifier.weight(1f))
-                        AdvButton("手动档位循环", {
-                            runAction("手动档位循环") {
-                                api().seatHeatCycle(false)
-                                "已触发座椅加热档位循环"
-                            }
-                        }, enabled = loggedIn && !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                     }
                 }
-            }
 
-            item { SectionTitle("后台保活") }
-            item {
-                SectionCard("持久化 · 前台服务 · 看门狗") {
-                    SwitchRow("后台保活（常驻通知）", backgroundEnabled) {
-                        backgroundEnabled = it
-                        AdvancedPrefs.setBackgroundEnabled(context, it)
-                        if (it) {
-                            AdvancedKeepAliveService.start(context)
-                            message = "后台保活已开启"
-                        } else {
-                            AdvancedKeepAliveService.stop(context)
-                            message = "后台保活已关闭"
-                        }
-                    }
-                    Text(
-                        "配置保存在本机 SharedPreferences；前台服务 + 10 分钟看门狗 + 开机自启。" +
-                            "当前状态：" + syncStatus.ifBlank { "等待同步" },
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (message.isNotBlank()) {
+                    item { StatusBanner(message, error = isErrorText(message)) }
                 }
-            }
-
-            if (message.isNotBlank()) {
-                item {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                        color = if (message.contains("失败") || message.contains("无法") || message.contains("错误"))
-                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
             }
         }
     }
@@ -520,14 +548,266 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 2.dp),
-    )
+private fun LoginPanel(
+    baseUrl: String,
+    onBaseUrlChange: (String) -> Unit,
+    username: String,
+    onUsernameChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    busy: Boolean,
+    error: String,
+    onLogin: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                brush = Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+                    ),
+                ),
+                shape = shape,
+            )
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), shape)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    "本地控制台",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "登录后管理方向盘、座舱与座椅联动",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        CompactField(
+            label = "API 地址",
+            value = baseUrl,
+            onValueChange = onBaseUrlChange,
+            placeholder = "http://192.168.1.10:8090",
+            keyboardType = KeyboardType.Uri,
+        )
+        Spacer(Modifier.height(9.dp))
+        CompactField(
+            label = "用户名",
+            value = username,
+            onValueChange = onUsernameChange,
+            placeholder = "admin",
+        )
+        Spacer(Modifier.height(9.dp))
+        CompactField(
+            label = "密码",
+            value = password,
+            onValueChange = onPasswordChange,
+            placeholder = "输入密码",
+            password = true,
+        )
+        Spacer(Modifier.height(12.dp))
+        AdvButton(
+            text = if (busy) "登录中…" else "登录",
+            onClick = onLogin,
+            enabled = !busy,
+            compact = true,
+            fontSize = 12.5.sp,
+            modifier = Modifier.fillMaxWidth().height(38.dp),
+        )
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(9.dp))
+            StatusBanner(error, error = true)
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun AccountCard(
+    username: String,
+    baseUrl: String,
+    status: String,
+    busy: Boolean,
+    onRefresh: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    username.take(1).uppercase().ifBlank { "A" },
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    username.ifBlank { "admin" },
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    baseUrl,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            if (status.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (status.startsWith("已连接")) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error
+                            ),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AdvButton(
+                text = "刷新",
+                onClick = onRefresh,
+                enabled = !busy,
+                compact = true,
+                icon = Icons.Rounded.Refresh,
+                primary = false,
+                modifier = Modifier.weight(1f),
+            )
+            AdvButton(
+                text = "退出登录",
+                onClick = onLogout,
+                compact = true,
+                icon = Icons.Rounded.Logout,
+                primary = false,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun StatusBanner(text: String, error: Boolean) {
+    val color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.08f))
+            .padding(horizontal = 9.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 5.dp)
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 15.sp),
+            color = color,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun isErrorText(text: String): Boolean =
+    text.contains("失败") || text.contains("错误") || text.contains("无法") || text.contains("异常")
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SectionTitle(code: String, title: String, caption: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text(
+                code,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Spacer(Modifier.width(7.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            caption,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -537,17 +817,27 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-            .padding(8.dp),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(7.dp))
         content()
     }
 }
@@ -580,44 +870,69 @@ private fun CompactField(
     keyboardType: KeyboardType = KeyboardType.Text,
     modifier: Modifier = Modifier,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    var showPassword by remember { mutableStateOf(false) }
+    val borderColor by animateColorAsState(
+        targetValue = if (focused) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+        animationSpec = tween(140),
+        label = "fieldBorder",
+    )
     Column(modifier = modifier) {
         Text(
             label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(2.dp))
-        Box(
+        Spacer(Modifier.height(3.dp))
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .height(36.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, borderColor, RoundedCornerShape(10.dp))
                 .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.CenterStart,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (value.isEmpty()) {
-                Text(
-                    placeholder,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    Text(
+                        placeholder,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    visualTransformation = if (password && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                    keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focused = it.isFocused },
                 )
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-                keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (password) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (showPassword) "隐藏" else "显示",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { showPassword = !showPassword }
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                )
+            }
         }
     }
 }
@@ -633,26 +948,27 @@ private fun AdvButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     compact: Boolean = true,
+    fontSize: TextUnit = 11.5.sp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 800f),
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 760f),
         label = "advBtnScale",
     )
     val tilt by animateFloatAsState(
-        targetValue = if (pressed) 9f else 0f,
-        animationSpec = tween(120),
+        targetValue = if (pressed) 7f else 0f,
+        animationSpec = tween(110),
         label = "advBtnTilt",
     )
     val bg = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
         primary -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     }
     val fg = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         primary -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -666,8 +982,12 @@ private fun AdvButton(
                 rotationX = tilt
                 cameraDistance = 12f * density
             }
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
+            .then(
+                if (primary) Modifier
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), RoundedCornerShape(10.dp))
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -686,7 +1006,7 @@ private fun AdvButton(
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, lineHeight = 14.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = fontSize, lineHeight = fontSize * 1.2f),
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
                 maxLines = 1,
@@ -708,10 +1028,10 @@ private fun AdvChip(
     Box(
         modifier = modifier
             .heightIn(min = 22.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -722,7 +1042,7 @@ private fun AdvChip(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
@@ -737,13 +1057,13 @@ private fun AdvSwitch(
 ) {
     val trackColor by animateColorAsState(
         targetValue = if (checked) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceVariant,
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
         animationSpec = tween(240),
         label = "advSwitchTrack",
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        else MaterialTheme.colorScheme.surface,
         animationSpec = tween(240),
         label = "advSwitchThumb",
     )
@@ -764,7 +1084,7 @@ private fun AdvSwitch(
             .height(17.dp)
             .clip(RoundedCornerShape(9.dp))
             .background(trackColor)
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(9.dp))
             .clickable(interactionSource = interaction, indication = null) {
                 onCheckedChange(!checked)
             },
