@@ -1,0 +1,32 @@
+{
+  "host": "0.0.0.0",
+  "port": 8090,
+  "token_secret": "change-this-secret-to-a-long-random-string",
+  "token_ttl_seconds": 28800,
+  "adb_path": "adb",
+  "adb_serial": "",
+  "cartools_package": "com.example.cartools",
+  "cartools_prefs": "cartools.xml",
+  "state_file": "state.json",
+  "outside_temperature_stale_seconds": 300,
+  "seat_heat_link": {
+    "enabled": true,
+    "threshold_c": 10.0
+  },
+  "app_version": {
+    "packageName": "app.pwhs.universalinstaller",
+    "versionName": "1.14.0",
+    "versionCode": 2028,
+    "file": "../build/auto-v1.14.0-adaptive.apk",
+    "changelog": "当前版本",
+    "publishedAt": "2026-12-18"
+  },
+  "users": [
+    {
+      "username": "admin",
+      "password": "admin123",
+      "features": ["wheel_media", "wheel_shortcut", "cabin_link", "seat_heat"],
+      "role": "admin"
+    }
+  ]
+}

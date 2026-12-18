@@ -259,6 +259,21 @@ bundle exec fastlane bump_version version_name:"2.0"
 
 ---
 
+## CarTools Local WebAPI
+
+这个分支包含车机控制用的本地 WebAPI（`webapi/`，Python 3 标准库，无第三方依赖），用于 App「高级」页的登录鉴权、功能 6/7/9 控制、App 版本检查与更新包分发。
+
+快速启动：
+
+```powershell
+cd webapi
+python server.py --config config.json
+```
+
+默认监听 `0.0.0.0:8090`。完整部署步骤（Windows / Linux systemd、ADB 连接、`config.json` 字段说明、防火墙与 HTTPS、更新发布、常见问题）见 [webapi/README.md](webapi/README.md)。
+
+---
+
 ## Contributing
 
 Pull requests and issue reports are welcome. Help us improve Universal Installer!

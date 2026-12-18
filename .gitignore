@@ -44,3 +44,7 @@ tv/**/google-services.json
 
 # CI staging dir for the store bundle attached to a GitHub Release
 /dist/
+
+# Local WebAPI runtime state (outside temperature, link threshold)
+webapi/state.json
+webapi/state.json.tmp
