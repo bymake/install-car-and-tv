@@ -70,6 +70,7 @@ import androidx.tv.material3.Text
 import app.pwhs.tv.advanced.AdvancedApi
 import app.pwhs.tv.advanced.AdvancedKeepAliveService
 import app.pwhs.tv.advanced.AdvancedPrefs
+import app.pwhs.tv.advanced.CarToolsExecutor
 import app.pwhs.tv.ui.components.AppleButtonSurface
 import app.pwhs.tv.ui.components.CompactPageHeader
 import app.pwhs.tv.ui.components.TouchSwitch
@@ -186,9 +187,14 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val api = api()
+                    // 远程 API 不接触车机：设备状态由本 APK 探测后上报；上报失败不影响配置拉取
+                    runCatching { api.reportDeviceStatus(CarToolsExecutor.deviceStatus(context)) }
+                        .onFailure { android.util.Log.w("CarTools", "reportDeviceStatus failed", it) }
                     val link = api.seatHeatLink()
                     val device = api.deviceStatus().optJSONObject("device")
-                    link to device?.optString("state").orEmpty()
+                    val devName = device?.optString("model").orEmpty()
+                        .ifBlank { device?.optString("state").orEmpty() }
+                    link to devName
                 }
             }
             busy = false
@@ -197,9 +203,9 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                 statusLine = "连接异常"
                 message = "刷新失败：${friendlyError(err)}"
             } else {
-                val (link, state) = result.getOrThrow()
+                val (link, devName) = result.getOrThrow()
                 applyLinkJson(link)
-                statusLine = "已连接 · 设备 ${state.ifBlank { "-" }}"
+                statusLine = "已连接 · 设备 ${devName.ifBlank { "-" }}"
                 message = ""
             }
         }
@@ -299,19 +305,35 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                     SectionCard("媒体键与快捷键") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AdvButton("上一首", {
-                                runAction("上一首") { api().wheelMedia("previous").optString("ok") }
+                                runAction("上一首") {
+                                    val res = api().wheelMedia("previous")
+                                    CarToolsExecutor.execute(context, res)
+                                    "已切换上一首"
+                                }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                             AdvButton("下一首", {
-                                runAction("下一首") { api().wheelMedia("next").optString("ok") }
+                                runAction("下一首") {
+                                    val res = api().wheelMedia("next")
+                                    CarToolsExecutor.execute(context, res)
+                                    "已切换下一首"
+                                }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AdvButton("188 微信键", {
-                                runAction("188") { api().wheelShortcut(188).optString("ok") }
+                                runAction("188") {
+                                    val res = api().wheelShortcut(188)
+                                    CarToolsExecutor.execute(context, res)
+                                    "已触发 188 微信键"
+                                }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                             AdvButton("189 自定义键", {
-                                runAction("189") { api().wheelShortcut(189).optString("ok") }
+                                runAction("189") {
+                                    val res = api().wheelShortcut(189)
+                                    CarToolsExecutor.execute(context, res)
+                                    "已触发 189 自定义键"
+                                }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(6.dp))
@@ -349,8 +371,9 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                     .put("wechat_target", AdvancedPrefs.wechatTarget(context))
                                     .put("custom_forward_enabled", customForwardEnabled)
                                     .put("custom_target", customTarget)
-                                api().putWheelConfig(body)
-                                "方向盘配置已保存"
+                                val res = api().putWheelConfig(body)
+                                CarToolsExecutor.execute(context, res)
+                                "方向盘配置已保存并下发本地"
                             }
                         }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
                     }
@@ -397,8 +420,9 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                     .put("close_window_open_ac", closeWindowOpenAc)
                                     .put("open_ac_close_windows", openAcCloseWindows)
                                     .put("hold_seconds", holdSeconds)
-                                api().putCabinConfig(body)
-                                "座舱配置已保存"
+                                val res = api().putCabinConfig(body)
+                                CarToolsExecutor.execute(context, res)
+                                "座舱配置已保存并下发本地"
                             }
                         }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
                     }
@@ -514,18 +538,20 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                     val body = JSONObject()
                                         .put("engine_heat_enabled", engineHeatEnabled)
                                         .put("engine_heat_level", engineHeatLevel)
-                                    api().putSeatHeatConfig(body)
+                                    val res = api().putSeatHeatConfig(body)
+                                    CarToolsExecutor.execute(context, res)
                                     AdvancedPrefs.saveSeat(
                                         context, engineHeatEnabled, engineHeatLevel,
                                         tempLinkEnabled, tempThresholdText.toFloatOrNull() ?: 10f,
                                     )
-                                    "座椅配置已保存"
+                                    "座椅配置已保存并下发本地"
                                 }
                             }, enabled = !busy, compact = true, modifier = Modifier.weight(1f))
                             AdvButton("手动档位循环", {
                                 runAction("手动档位循环") {
-                                    api().seatHeatCycle(false)
-                                    "已触发座椅加热档位循环"
+                                    val res = api().seatHeatCycle(false)
+                                    CarToolsExecutor.execute(context, res)
+                                    res.optString("message").ifBlank { "已触发座椅加热档位循环" }
                                 }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }

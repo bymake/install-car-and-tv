@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-车机匣本地 WebAPI（Python 标准库实现，无第三方依赖）
+车机匣云端 / 远程 WebAPI（Python 标准库实现，无第三方依赖）
 
-功能：
+职责（纯参数与配置中心，不执行 ADB，不直接接触车机）：
   - 登录鉴权（HMAC-SHA256 Token，可注销/过期）
-  - 通过 ADB 真实控制车机：方向盘媒体键广播、快捷键 188/189 注入
-  - 读写车机匣 SharedPreferences（需要车机 root / su），支持功能 6/7/9 的配置开关
+  - 保存功能 6 / 7 / 9 的配置与室外温度联动状态
+  - 按请求返回“动作描述”（action descriptor），由本地 APK 在自己的设备上拼装并执行
+  - App 版本检查与更新包下载
+
+本地 APK 收到 action 后在本机执行：
+  - media_broadcast：发送车机媒体广播（方向盘上一首/下一首）
+  - keyevent：本地注入 188 / 189 按键事件
+  - apply_prefs：本地 root 写入车机匣 cartools.xml 配置
 
 运行：
   python server.py --config config.json
@@ -18,13 +24,10 @@ import hashlib
 import hmac
 import json
 import os
-import re
-import subprocess
 import sys
 import threading
 import time
 import uuid
-import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -46,11 +49,9 @@ def load_config(path):
     CONFIG.setdefault("host", "0.0.0.0")
     CONFIG.setdefault("port", 8090)
     CONFIG.setdefault("token_ttl_seconds", 8 * 3600)
-    CONFIG.setdefault("adb_path", "adb")
-    CONFIG.setdefault("adb_serial", "")
     CONFIG.setdefault("cartools_package", "com.example.cartools")
-    CONFIG.setdefault("cartools_prefs", "cartools.xml")
     CONFIG.setdefault("users", [])
+    CONFIG.setdefault("outside_temperature_stale_seconds", 300)
 
 
 # ---------------------------------------------------------------------------
@@ -61,7 +62,7 @@ REVOKED_JTIS = set()
 REVOKED_LOCK = threading.Lock()
 
 # ---------------------------------------------------------------------------
-# 本地运行状态（室外温度 + 座椅加热温度联动）
+# 云端运行状态（配置 + 室外温度 + 最近上报的设备信息）
 # ---------------------------------------------------------------------------
 
 STATE_LOCK = threading.Lock()
@@ -80,6 +81,63 @@ def _default_link():
     }
 
 
+def _default_wheel_config():
+    return {
+        "media_takeover": True,
+        "forward_enabled": False,
+        "wechat_forward_enabled": False,
+        "wechat_target": "",
+        "custom_forward_enabled": False,
+        "custom_target": "",
+    }
+
+
+def _default_cabin_config():
+    return {
+        "open_window_close_ac": True,
+        "close_window_open_ac": True,
+        "open_ac_close_windows": True,
+        "hold_seconds": 30,
+    }
+
+
+def _default_seat_config():
+    return {
+        "engine_heat_enabled": False,
+        "engine_heat_level": 1,
+    }
+
+
+def _default_configs():
+    return {
+        "wheel": _default_wheel_config(),
+        "cabin": _default_cabin_config(),
+        "seat_heat": _default_seat_config(),
+    }
+
+
+def _merge_defaults(defaults, saved):
+    out = dict(defaults)
+    if isinstance(saved, dict):
+        for key, default in defaults.items():
+            if key in saved and saved[key] is not None:
+                if isinstance(default, bool):
+                    out[key] = bool(saved[key])
+                elif isinstance(default, int):
+                    try:
+                        out[key] = int(saved[key])
+                    except (TypeError, ValueError):
+                        pass
+                elif isinstance(default, float):
+                    try:
+                        out[key] = float(saved[key])
+                    except (TypeError, ValueError):
+                        pass
+                else:
+                    out[key] = str(saved[key])
+    return out
+
+
 def _load_state_locked():
     global _STATE
     if _STATE is not None:
@@ -88,6 +146,8 @@ def _load_state_locked():
         "outside_temperature": None,
         "outside_temperature_at": 0,
         "seat_heat_link": _default_link(),
+        "configs": _default_configs(),
+        "device": {},
     }
     try:
         with open(_state_path(), "r", encoding="utf-8") as f:
@@ -102,6 +162,15 @@ def _load_state_locked():
                 state["seat_heat_link"]["threshold_c"] = float(
                     link.get("threshold_c", state["seat_heat_link"]["threshold_c"])
                 )
+            configs = saved.get("configs")
+            if isinstance(configs, dict):
+                defaults = _default_configs()
+                for section in ("wheel", "cabin", "seat_heat"):
+                    if isinstance(configs.get(section), dict):
+                        state["configs"][section] = _merge_defaults(defaults[section], configs[section])
+            device = saved.get("device")
+            if isinstance(device, dict):
+                state["device"] = device
     except (OSError, ValueError, TypeError):
         pass
     _STATE = state
@@ -129,10 +198,6 @@ def update_state(mutator):
         mutator(state)
         _save_state_locked()
         return json.loads(json.dumps(state))
-
-
-def state_lock():
-    return STATE_LOCK
 
 
 def seat_heat_link_summary(state=None):
@@ -171,6 +236,75 @@ def seat_heat_link_summary(state=None):
     }
 
 
+# ---------------------------------------------------------------------------
+# 配置 <-> 车机匣 prefs 映射
+# ---------------------------------------------------------------------------
+
+def wheel_prefs(cfg):
+    return {
+        "wheel_media_keys_enabled": not bool(cfg.get("media_takeover", True)),
+        "wheel_key_forward_enabled": bool(cfg.get("forward_enabled", False)),
+        "wheel_wechat_forward_enabled": bool(cfg.get("wechat_forward_enabled", False)),
+        "wheel_wechat_target": str(cfg.get("wechat_target", "")),
+        "wheel_custom_forward_enabled": bool(cfg.get("custom_forward_enabled", False)),
+        "wheel_custom_target": str(cfg.get("custom_target", "")),
+    }
+
+
+def cabin_prefs(cfg):
+    return {
+        "cabin_open_window_close_ac": bool(cfg.get("open_window_close_ac", True)),
+        "cabin_close_window_open_ac": bool(cfg.get("close_window_open_ac", True)),
+        "cabin_open_ac_close_windows": bool(cfg.get("open_ac_close_windows", True)),
+        "cabin_link_hold_seconds": int(cfg.get("hold_seconds", 30)),
+    }
+
+
+def seat_prefs(cfg):
+    return {
+        "engine_heat_seat_enabled": bool(cfg.get("engine_heat_enabled", False)),
+        "engine_heat_seat_level": int(cfg.get("engine_heat_level", 1)),
+    }
+
+
+def all_prefs(state):
+    configs = state["configs"]
+    out = {}
+    out.update(wheel_prefs(configs["wheel"]))
+    out.update(cabin_prefs(configs["cabin"]))
+    out.update(seat_prefs(configs["seat_heat"]))
+    return out
+
+
+def features_summary(state):
+    configs = state["configs"]
+    return {
+        "wheel": dict(configs["wheel"]),
+        "cabin": dict(configs["cabin"]),
+        "seat_heat": dict(configs["seat_heat"]),
+    }
+
+
+def config_payload(state, updated=None, action=None):
+    payload = {
+        "ok": True,
+        "prefs": all_prefs(state),
+        "features": features_summary(state),
+        "seat_heat_link": seat_heat_link_summary(state),
+        "restart_required": True,
+        "note": "配置保存在云端；App 收到 action 后在本地应用到车机匣 cartools.xml",
+    }
+    if updated is not None:
+        payload["updated"] = updated
+    if action is not None:
+        payload["action"] = action
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# 鉴权
+# ---------------------------------------------------------------------------
+
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
@@ -180,7 +314,7 @@ def _b64url_decode(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + pad)
 
 
-def issue_token(username: str, features):
+def issue_token(username, features):
     now = int(time.time())
     payload = {
         "sub": username,
@@ -217,294 +351,24 @@ def verify_token(token: str):
         return None
 
 
-# ---------------------------------------------------------------------------
-# ADB 控制层
-# ---------------------------------------------------------------------------
-
-class AdbError(RuntimeError):
-    pass
-
-
-class Adb:
-    def __init__(self):
-        self.path = os.environ.get("ADB_PATH") or CONFIG.get("adb_path") or "adb"
-        self.serial = os.environ.get("ADB_SERIAL") or CONFIG.get("adb_serial") or ""
-
-    def _base(self):
-        cmd = [self.path]
-        if self.serial:
-            cmd += ["-s", self.serial]
-        return cmd
-
-    def run(self, args, timeout=15, check=True):
-        try:
-            proc = subprocess.run(
-                self._base() + args,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=timeout,
-            )
-        except FileNotFoundError:
-            raise AdbError(f"ADB 可执行文件不存在: {self.path}")
-        except subprocess.TimeoutExpired:
-            raise AdbError(f"ADB 命令超时: {' '.join(args)}")
-        out = proc.stdout.decode("utf-8", "replace").strip()
-        err = proc.stderr.decode("utf-8", "replace").strip()
-        if check and proc.returncode != 0:
-            raise AdbError(err or out or f"ADB 返回码 {proc.returncode}")
-        return out, err, proc.returncode
-
-    def shell(self, command, timeout=15, check=True, root=False):
-        if root:
-            # 通过 su 0 执行，命令整体交给远端 sh -c
-            wrapped = "su 0 sh -c " + sh_quote(command)
-            return self.run(["shell", wrapped], timeout=timeout, check=check)
-        return self.run(["shell", command], timeout=timeout, check=check)
-
-    def device_state(self):
-        try:
-            out, _, _ = self.run(["get-state"], timeout=6)
-            return out.strip()
-        except AdbError:
-            return "offline"
-
-    def has_root(self):
-        try:
-            out, _, code = self.shell("id", check=False, timeout=6, root=True)
-            return code == 0 and "uid=0" in out
-        except AdbError:
-            return False
-
-    def package_installed(self, package):
-        try:
-            out, _, code = self.shell(f"pm path {sh_quote(package)}", check=False)
-            return code == 0 and "package:" in out
-        except AdbError:
-            return False
-
-
-def sh_quote(text: str) -> str:
-    return "'" + str(text).replace("'", "'\"'\"'") + "'"
-
-
-# ---------------------------------------------------------------------------
-# 车机匣 SharedPreferences 读写（root）
-# ---------------------------------------------------------------------------
-
-PREFS_KEYS = {
-    # 功能 6
-    "wheel_media_keys_enabled": ("bool", False),
-    "wheel_key_forward_enabled": ("bool", False),
-    "wheel_wechat_forward_enabled": ("bool", False),
-    "wheel_wechat_target": ("string", ""),
-    "wheel_custom_forward_enabled": ("bool", False),
-    "wheel_custom_target": ("string", ""),
-    # 功能 7
-    "cabin_open_window_close_ac": ("bool", True),
-    "cabin_close_window_open_ac": ("bool", True),
-    "cabin_open_ac_close_windows": ("bool", True),
-    "cabin_link_hold_seconds": ("int", 30),
-    # 功能 9
-    "engine_heat_seat_enabled": ("bool", False),
-    "engine_heat_seat_level": ("int", 1),
-}
-
-
-class CartoolsPrefs:
-    def __init__(self, adb: Adb):
-        self.adb = adb
-        self.package = CONFIG["cartools_package"]
-        self.file_name = CONFIG["cartools_prefs"]
-
-    @property
-    def path(self):
-        return f"/data/data/{self.package}/shared_prefs/{self.file_name}"
-
-    def _require_device(self):
-        if self.adb.device_state() != "device":
-            raise AdbError("未检测到已连接的车机设备（adb get-state 不是 device）")
-        if not self.adb.package_installed(self.package):
-            raise AdbError(f"车机上未安装 {self.package}")
-        if not self.adb.has_root():
-            raise AdbError("车机未取得 root/su 权限，无法读写车机匣配置")
-
-    def load(self):
-        self._require_device()
-        out, _, _ = self.adb.shell(f"cat {sh_quote(self.path)}", root=True, check=False)
-        values = {k: default for k, (_, default) in PREFS_KEYS.items()}
-        if not out.strip():
-            return values, {}
-        root_el = ET.fromstring(out)
-        for child in root_el:
-            name = child.attrib.get("name")
-            if name is None:
-                continue
-            tag = child.tag
-            text = child.text or ""
-            if tag == "boolean":
-                values[name] = text.lower() == "true"
-            elif tag == "int":
-                try:
-                    values[name] = int(text)
-                except ValueError:
-                    pass
-            elif tag == "long":
-                try:
-                    values[name] = int(text)
-                except ValueError:
-                    pass
-            elif tag == "string":
-                values[name] = text
-        return values, out
-
-    def save(self, updates: dict):
-        """更新 cartools.xml（只保留原有节点并更新/新增），需要 root。"""
-        self._require_device()
-        current, xml_text = self.load()
-        if xml_text.strip():
-            root_el = ET.fromstring(xml_text)
-        else:
-            root_el = ET.Element("map")
-
-        by_name = {c.attrib.get("name"): c for c in root_el}
-        for key, value in updates.items():
-            kind, _ = PREFS_KEYS[key]
-            node = by_name.get(key)
-            if node is None:
-                node = ET.SubElement(root_el, kind, {"name": key})
-                by_name[key] = node
-            if kind == "bool":
-                node.tag = "boolean"
-                node.text = "true" if bool(value) else "false"
-            elif kind == "int":
-                node.tag = "int"
-                node.text = str(int(value))
-            else:
-                node.tag = "string"
-                node.text = str(value)
-
-        xml_body = '<?xml version=\'1.0\' encoding=\'utf-8\' standalone=\'yes\' ?>\n' + ET.tostring(
-            root_el, encoding="unicode"
-        )
-        tmp_local = os.path.join(BASE_DIR, ".cartools_prefs.tmp.xml")
-        with open(tmp_local, "w", encoding="utf-8", newline="\n") as f:
-            f.write(xml_body)
-
-        tmp_remote = f"/data/local/tmp/cartools_prefs_{uuid.uuid4().hex}.xml"
-        try:
-            out, err, code = self.adb.run(["push", tmp_local, tmp_remote])
-            if code != 0:
-                raise AdbError(err or out or "推送配置文件失败")
-            uidgid, _, _ = self.adb.shell(f"stat -c %u:%g {sh_quote(self.path)}", root=True, check=False)
-            uidgid = uidgid.strip() or "0:0"
-            dir_path = os.path.dirname(self.path)
-            cmd = (
-                f"mkdir -p {sh_quote(dir_path)} && "
-                f"cp {sh_quote(tmp_remote)} {sh_quote(self.path)} && "
-                f"chown {uidgid} {sh_quote(self.path)} && "
-                f"chmod 660 {sh_quote(self.path)} && "
-                f"restorecon {sh_quote(self.path)} 2>/dev/null; "
-                f"rm -f {sh_quote(tmp_remote)}"
-            )
-            self.adb.shell(cmd, root=True)
-        finally:
-            try:
-                os.remove(tmp_local)
-            except OSError:
-                pass
-        return self.load()[0]
-
-
-# ---------------------------------------------------------------------------
-# 业务逻辑
-# ---------------------------------------------------------------------------
-
-WHEEL_MEDIA_ACTION = "com.ts.cockpit.carplay.action.media"
-WHEEL_MEDIA_TYPE = {"next": 3, "previous": 4}
-SHORTCUT_KEYS = {188: "wechat", 189: "custom"}
-DEBOUNCE_SECONDS = 0.8
-_LAST_KEY_TS = {}
-_KEY_LOCK = threading.Lock()
-
-CABIN_HOLD_ALLOWED = {0, 10, 15, 20, 30, 45, 60}
-
-
-def adb_device_info(adb: Adb):
-    state = adb.device_state()
-    info = {"adb_path": adb.path, "serial": adb.serial or "(default)", "state": state}
-    if state != "device":
-        return info
-    try:
-        model, _, _ = adb.shell("getprop ro.product.model", check=False)
-        release, _, _ = adb.shell("getprop ro.build.version.release", check=False)
-        info.update({"model": model.strip(), "android": release.strip()})
-        info["root"] = adb.has_root()
-        info["cartools_installed"] = adb.package_installed(CONFIG["cartools_package"])
-        enabled, _, _ = adb.shell("settings get secure enabled_accessibility_services", check=False)
-        info["accessibility_services"] = enabled.strip()
-    except AdbError as exc:
-        info["probe_error"] = str(exc)
-    return info
-
-
-def trigger_wheel_media(adb: Adb, direction: str):
-    mtype = WHEEL_MEDIA_TYPE[direction]
-    cmd = (
-        f"am broadcast -a {WHEEL_MEDIA_ACTION} "
-        f"--ei carplay_media_type {mtype} -p {CONFIG['cartools_package']}"
-    )
-    out, err, _ = adb.shell(cmd)
-    return {"direction": direction, "carplay_media_type": mtype, "command": cmd, "output": out or err}
-
-
-def send_shortcut_key(adb: Adb, key: int):
-    now = time.monotonic()
-    with _KEY_LOCK:
-        last = _LAST_KEY_TS.get(key, 0.0)
-        if now - last < DEBOUNCE_SECONDS:
-            raise PermissionError(f"按键 {key} 触发过于频繁（{DEBOUNCE_SECONDS}s 去抖）")
-        _LAST_KEY_TS[key] = now
-    cmd = f"input keyevent {key}"
-    out, err, _ = adb.shell(cmd)
-    return {"key": key, "name": SHORTCUT_KEYS.get(key), "command": cmd, "output": out or err}
-
-
-def feature_keys_from_prefs(prefs):
-    return {
-        "wheel": {
-            "media_takeover": not bool(prefs.get("wheel_media_keys_enabled", False)),
-            "forward_enabled": bool(prefs.get("wheel_key_forward_enabled", False)),
-            "wechat_forward_enabled": bool(prefs.get("wheel_wechat_forward_enabled", False)),
-            "wechat_target": prefs.get("wheel_wechat_target", ""),
-            "custom_forward_enabled": bool(prefs.get("wheel_custom_forward_enabled", False)),
-            "custom_target": prefs.get("wheel_custom_target", ""),
-        },
-        "cabin": {
-            "open_window_close_ac": bool(prefs.get("cabin_open_window_close_ac", True)),
-            "close_window_open_ac": bool(prefs.get("cabin_close_window_open_ac", True)),
-            "open_ac_close_windows": bool(prefs.get("cabin_open_ac_close_windows", True)),
-            "hold_seconds": int(prefs.get("cabin_link_hold_seconds", 30)),
-        },
-        "seat_heat": {
-            "engine_heat_enabled": bool(prefs.get("engine_heat_seat_enabled", False)),
-            "engine_heat_level": int(prefs.get("engine_heat_seat_level", 1)),
-        },
-    }
-
-
-def prefs_response(prefs_values):
-    return {
-        "prefs": prefs_values,
-        "features": feature_keys_from_prefs(prefs_values),
-        "seat_heat_link": seat_heat_link_summary(),
-        "restart_required": True,
-        "note": "配置已写入 cartools.xml；车机匣进程若已在运行，需要重启应用后生效",
-    }
+def normalize_target(value):
+    value = str(value).strip()
+    if value == "rvc":
+        return "rvc_float"
+    if value == "netease":
+        return "netease"
+    return value
 
 
 # ---------------------------------------------------------------------------
 # HTTP 服务
 # ---------------------------------------------------------------------------
+
+WHEEL_MEDIA_ACTION = "com.ts.cockpit.carplay.action.media"
+WHEEL_MEDIA_TYPE = {"next": 3, "previous": 4}
+SHORTCUT_KEYS = {188: "wechat", 189: "custom"}
+CABIN_HOLD_ALLOWED = {0, 10, 15, 20, 30, 45, 60}
+
 
 class ApiError(Exception):
     def __init__(self, status, message):
@@ -514,7 +378,7 @@ class ApiError(Exception):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "CartoolsLocalAPI/1.0"
+    server_version = "CartoolsCloudAPI/2.0"
 
     def log_message(self, fmt, *args):
         sys.stderr.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
@@ -531,29 +395,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def _read_json(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0:
+        raw = self.rfile.read(length) if length > 0 else b""
+        if not raw:
             return {}
-        if length > 1024 * 1024:
-            raise ApiError(413, "请求体过大")
-        raw = self.rfile.read(length)
         try:
-            data = json.loads(raw.decode("utf-8"))
-        except Exception:
-            raise ApiError(400, "请求体不是合法 JSON")
-        if not isinstance(data, dict):
-            raise ApiError(400, "JSON 顶层必须是对象")
-        return data
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ApiError(400, "请求体必须是 JSON")
+        if not isinstance(body, dict):
+            raise ApiError(400, "请求体必须是 JSON 对象")
+        return body
 
     def _auth(self):
-        header = self.headers.get("Authorization", "")
+        header = self.headers.get("Authorization") or ""
         if not header.startswith("Bearer "):
-            raise ApiError(401, "缺少 Bearer Token，请先 POST /api/login")
+            raise ApiError(401, "未登录或缺少 Authorization: Bearer <token>")
         payload = verify_token(header[7:].strip())
         if not payload:
-            raise ApiError(401, "Token 无效、已过期或已注销")
+            raise ApiError(401, "Token 无效或已过期，请重新登录")
         return payload
 
-    # ---- routes ----
+    def _require_feature(self, claims, feature):
+        features = claims.get("features") or []
+        if feature not in features:
+            raise ApiError(403, f"当前账号未授权功能：{feature}")
+
     def do_GET(self):
         self._dispatch("GET")
 
@@ -567,7 +433,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path.rstrip("/") or "/"
         try:
             if method == "GET" and path in ("/", "/api/health"):
-                self._send(200, {"ok": True, "service": "cartools-local-webapi", "time": int(time.time())})
+                self._send(200, {"ok": True, "service": "cartools-cloud-webapi", "mode": "action-descriptor", "time": int(time.time())})
                 return
 
             if method == "POST" and path == "/api/login":
@@ -583,7 +449,6 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             claims = self._auth()
-            adb = Adb()
 
             if method == "POST" and path == "/api/logout":
                 with REVOKED_LOCK:
@@ -596,11 +461,34 @@ class Handler(BaseHTTPRequestHandler):
                                 "expires_at": claims["exp"]})
                 return
 
+            # ---- 设备状态：由 App 本地上报（服务端不接触设备） ----
             if method == "GET" and path == "/api/device/status":
-                self._send(200, {"ok": True, "device": adb_device_info(adb)})
+                state = get_state()
+                device = state.get("device") or {"state": "offline", "source": "none"}
+                self._send(200, {"ok": True, "device": device})
                 return
 
-            # ---- 室外温度（腾讯车联 OutsideTemperatureModel.getOutsideTemperature）----
+            if method == "POST" and path == "/api/device/status":
+                body = self._read_json()
+                device = {
+                    "state": str(body.get("state") or "device"),
+                    "model": str(body.get("model") or ""),
+                    "android": str(body.get("android") or ""),
+                    "root": bool(body.get("root", False)),
+                    "cartools_installed": bool(body.get("cartools_installed", False)),
+                    "accessibility_services": str(body.get("accessibility_services") or ""),
+                    "reported_at": int(time.time()),
+                    "source": "app",
+                }
+
+                def mutate_current(state):
+                    state["device"] = device
+
+                update_state(mutate_current)
+                self._send(200, {"ok": True, "device": device})
+                return
+
+            # ---- 室外温度（由 App 读取车机腾讯车联温度后上报） ----
             if method == "GET" and path == "/api/car/outside-temperature":
                 self._send(200, {"ok": True, "seat_heat_link": seat_heat_link_summary()})
                 return
@@ -622,8 +510,8 @@ class Handler(BaseHTTPRequestHandler):
                     state["outside_temperature"] = temp
                     state["outside_temperature_at"] = now
 
-                update_state(mutate)
-                self._send(200, {"ok": True, "seat_heat_link": seat_heat_link_summary()})
+                new_state = update_state(mutate)
+                self._send(200, {"ok": True, "seat_heat_link": seat_heat_link_summary(new_state)})
                 return
 
             # ---- 座椅加热室外温度联动配置 ----
@@ -652,127 +540,191 @@ class Handler(BaseHTTPRequestHandler):
                     if parsed_threshold is not None:
                         state["seat_heat_link"]["threshold_c"] = parsed_threshold
 
-                update_state(mutate)
-                self._send(200, {"ok": True, "seat_heat_link": seat_heat_link_summary()})
+                new_state = update_state(mutate)
+                self._send(200, {"ok": True, "seat_heat_link": seat_heat_link_summary(new_state)})
                 return
 
-            # ---- 功能 6：方向盘媒体键 / 快捷键转发 ----
+            # ---- 功能 6：方向盘媒体键 / 快捷键转发（返回 action，由 App 本地执行） ----
             if method == "POST" and path == "/api/wheel/media":
+                self._require_feature(claims, "wheel_media")
                 body = self._read_json()
                 direction = body.get("direction")
                 if direction not in WHEEL_MEDIA_TYPE:
                     raise ApiError(400, "direction 必须是 next 或 previous")
-                self._send(200, {"ok": True, "result": trigger_wheel_media(adb, direction)})
+                mtype = WHEEL_MEDIA_TYPE[direction]
+                action = {
+                    "type": "media_broadcast",
+                    "action": WHEEL_MEDIA_ACTION,
+                    "direction": direction,
+                    "carplay_media_type": mtype,
+                    "package": CONFIG.get("cartools_package", "com.example.cartools"),
+                }
+                self._send(200, {
+                    "ok": True,
+                    "action": action,
+                    "message": f"已下发媒体键参数：{direction}",
+                })
                 return
 
             if method == "POST" and path == "/api/wheel/shortcut":
+                self._require_feature(claims, "wheel_shortcut")
                 body = self._read_json()
                 key = body.get("key")
                 if key not in SHORTCUT_KEYS:
                     raise ApiError(400, "key 必须是 188（微信键）或 189（自定义键）")
-                result = send_shortcut_key(adb, int(key))
-                self._send(200, {"ok": True, "result": result})
+                key = int(key)
+                action = {
+                    "type": "keyevent",
+                    "key": key,
+                    "name": SHORTCUT_KEYS.get(key),
+                }
+                self._send(200, {
+                    "ok": True,
+                    "action": action,
+                    "message": f"已下发快捷键参数：{key}",
+                })
                 return
 
             if method == "GET" and path == "/api/wheel/config":
-                prefs = CartoolsPrefs(adb)
-                values, _ = prefs.load()
-                self._send(200, {"ok": True, **prefs_response(values)})
+                self._send(200, config_payload(get_state()))
                 return
 
             if method == "PUT" and path == "/api/wheel/config":
+                self._require_feature(claims, "wheel_media")
                 body = self._read_json()
                 updates = {}
-                if "media_takeover" in body:
-                    updates["wheel_media_keys_enabled"] = not bool(body["media_takeover"])
-                if "forward_enabled" in body:
-                    updates["wheel_key_forward_enabled"] = bool(body["forward_enabled"])
-                if "wechat_forward_enabled" in body:
-                    updates["wheel_wechat_forward_enabled"] = bool(body["wechat_forward_enabled"])
-                if "wechat_target" in body:
-                    updates["wheel_wechat_target"] = normalize_target(body["wechat_target"])
-                if "custom_forward_enabled" in body:
-                    updates["wheel_custom_forward_enabled"] = bool(body["custom_forward_enabled"])
-                if "custom_target" in body:
-                    updates["wheel_custom_target"] = normalize_target(body["custom_target"])
+                for field in ("media_takeover", "forward_enabled", "wechat_forward_enabled", "custom_forward_enabled"):
+                    if field in body:
+                        updates[field] = bool(body[field])
+                for field in ("wechat_target", "custom_target"):
+                    if field in body:
+                        updates[field] = normalize_target(body[field])
                 if not updates:
                     raise ApiError(400, "没有可更新的字段")
-                values = CartoolsPrefs(adb).save(updates)
-                self._send(200, {"ok": True, "updated": list(updates.keys()), **prefs_response(values)})
+
+                def mutate(state):
+                    state["configs"]["wheel"].update(updates)
+
+                new_state = update_state(mutate)
+                full_prefs = wheel_prefs(new_state["configs"]["wheel"])
+                changed_pref_keys = []
+                if "media_takeover" in updates:
+                    changed_pref_keys.append("wheel_media_keys_enabled")
+                if "forward_enabled" in updates:
+                    changed_pref_keys.append("wheel_key_forward_enabled")
+                if "wechat_forward_enabled" in updates:
+                    changed_pref_keys.append("wheel_wechat_forward_enabled")
+                if "wechat_target" in updates:
+                    changed_pref_keys.append("wheel_wechat_target")
+                if "custom_forward_enabled" in updates:
+                    changed_pref_keys.append("wheel_custom_forward_enabled")
+                if "custom_target" in updates:
+                    changed_pref_keys.append("wheel_custom_target")
+                pref_updates = {k: full_prefs[k] for k in changed_pref_keys}
+                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": True}
+                self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
                 return
 
             # ---- 功能 7：座舱联动 CabinLink ----
             if method == "GET" and path == "/api/cabin/config":
-                values, _ = CartoolsPrefs(adb).load()
-                self._send(200, {"ok": True, **prefs_response(values)})
+                self._send(200, config_payload(get_state()))
                 return
 
             if method == "PUT" and path == "/api/cabin/config":
+                self._require_feature(claims, "cabin_link")
                 body = self._read_json()
                 updates = {}
-                for k in ("open_window_close_ac", "close_window_open_ac", "open_ac_close_windows"):
-                    if k in body:
-                        updates["cabin_" + k] = bool(body[k])
+                for key in ("open_window_close_ac", "close_window_open_ac", "open_ac_close_windows"):
+                    if key in body:
+                        updates[key] = bool(body[key])
                 if "hold_seconds" in body:
                     hold = body["hold_seconds"]
                     if not isinstance(hold, int) or hold not in CABIN_HOLD_ALLOWED:
                         raise ApiError(400, "hold_seconds 只允许 0/10/15/20/30/45/60")
-                    updates["cabin_link_hold_seconds"] = hold
+                    updates["hold_seconds"] = hold
                 if not updates:
                     raise ApiError(400, "没有可更新的字段")
-                values = CartoolsPrefs(adb).save(updates)
-                self._send(200, {"ok": True, "updated": list(updates.keys()), **prefs_response(values)})
+
+                def mutate(state):
+                    state["configs"]["cabin"].update(updates)
+
+                new_state = update_state(mutate)
+                full_prefs = cabin_prefs(new_state["configs"]["cabin"])
+                pref_updates = {}
+                if "open_window_close_ac" in updates:
+                    pref_updates["cabin_open_window_close_ac"] = full_prefs["cabin_open_window_close_ac"]
+                if "close_window_open_ac" in updates:
+                    pref_updates["cabin_close_window_open_ac"] = full_prefs["cabin_close_window_open_ac"]
+                if "open_ac_close_windows" in updates:
+                    pref_updates["cabin_open_ac_close_windows"] = full_prefs["cabin_open_ac_close_windows"]
+                if "hold_seconds" in updates:
+                    pref_updates["cabin_link_hold_seconds"] = full_prefs["cabin_link_hold_seconds"]
+                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": True}
+                self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
                 return
 
             # ---- 功能 9：座椅加热 / 转速联动 ----
             if method == "GET" and path == "/api/seat-heat/config":
-                values, _ = CartoolsPrefs(adb).load()
-                self._send(200, {"ok": True, **prefs_response(values)})
+                self._send(200, config_payload(get_state()))
                 return
 
             if method == "PUT" and path == "/api/seat-heat/config":
+                self._require_feature(claims, "seat_heat")
                 body = self._read_json()
                 updates = {}
                 if "engine_heat_enabled" in body:
-                    updates["engine_heat_seat_enabled"] = bool(body["engine_heat_enabled"])
+                    updates["engine_heat_enabled"] = bool(body["engine_heat_enabled"])
                 if "engine_heat_level" in body:
                     level = body["engine_heat_level"]
-                    if not isinstance(level, int):
+                    if not isinstance(level, int) or isinstance(level, bool):
                         raise ApiError(400, "engine_heat_level 必须是 1~3 的整数")
-                    updates["engine_heat_seat_level"] = max(1, min(3, level))
+                    updates["engine_heat_level"] = max(1, min(3, level))
                 if not updates:
                     raise ApiError(400, "没有可更新的字段")
-                values = CartoolsPrefs(adb).save(updates)
-                self._send(200, {"ok": True, "updated": list(updates.keys()), **prefs_response(values)})
+
+                def mutate(state):
+                    state["configs"]["seat_heat"].update(updates)
+
+                new_state = update_state(mutate)
+                full_prefs = seat_prefs(new_state["configs"]["seat_heat"])
+                pref_updates = {}
+                if "engine_heat_enabled" in updates:
+                    pref_updates["engine_heat_seat_enabled"] = full_prefs["engine_heat_seat_enabled"]
+                if "engine_heat_level" in updates:
+                    pref_updates["engine_heat_seat_level"] = full_prefs["engine_heat_seat_level"]
+                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": True}
+                self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
                 return
 
             if method == "POST" and path == "/api/seat-heat/cycle":
+                self._require_feature(claims, "seat_heat")
                 body = self._read_json()
                 force = bool(body.get("force", False))
-                link = seat_heat_link_summary()
+                state = get_state()
+                link = seat_heat_link_summary(state)
                 if link["link_enabled"] and not force:
                     if link["outside_temperature"] is None:
                         raise ApiError(409, "尚未获取到室外温度，无法按座椅加热联动条件启动；"
                                             "请先 POST /api/car/outside-temperature，或带 force=true 强制")
                     if link["should_heat"] is not True:
                         raise ApiError(409, link["reason"] + "；如需强制可带 force=true")
-                # 手动档位循环由车机匣的 189 快捷键触发；先确认 189 已指向 seat_heat
-                values, _ = CartoolsPrefs(adb).load()
-                if not values.get("wheel_custom_forward_enabled") or values.get("wheel_custom_target") != "seat_heat":
+                wheel = state["configs"]["wheel"]
+                if not wheel.get("custom_forward_enabled") or wheel.get("custom_target") != "seat_heat":
                     raise ApiError(409, "请先把 189 快捷键配置为 seat_heat：PUT /api/wheel/config "
                                         '{"custom_forward_enabled": true, "custom_target": "seat_heat"}')
-                result = send_shortcut_key(adb, 189)
-                self._send(200, {"ok": True, "result": result, "seat_heat_link": link})
+                action = {"type": "keyevent", "key": 189, "name": "custom", "purpose": "seat_heat_cycle"}
+                self._send(200, {
+                    "ok": True,
+                    "action": action,
+                    "seat_heat_link": link,
+                    "message": "已下发座椅加热手动档位循环参数（本地注入 189）",
+                })
                 return
 
             raise ApiError(404, "接口不存在")
         except ApiError as exc:
             self._send(exc.status, {"ok": False, "error": exc.message})
-        except AdbError as exc:
-            self._send(502, {"ok": False, "error": f"ADB/设备错误: {exc}"})
-        except PermissionError as exc:
-            self._send(429, {"ok": False, "error": str(exc)})
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             self._send(400, {"ok": False, "error": str(exc)})
         except Exception as exc:  # noqa
             self._send(500, {"ok": False, "error": f"服务器内部错误: {type(exc).__name__}: {exc}"})
@@ -808,7 +760,6 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_app_version(self):
         info = self._app_version_info()
         query = urlparse(self.path).query
-        # 支持 ?versionCode=xxxx 做兼容性查询，返回 needUpdate 方便客户端直接展示
         need_update = None
         for part in query.split("&"):
             if part.startswith("versionCode="):
@@ -844,7 +795,6 @@ class Handler(BaseHTTPRequestHandler):
         password = str(body.get("password", ""))
         user = next((u for u in CONFIG["users"] if u.get("username") == username), None)
         if not user or not hmac.compare_digest(str(user.get("password", "")), password):
-            # 简单延时，降低暴力尝试速度
             time.sleep(0.3)
             raise ApiError(401, "用户名或密码错误")
         token, payload = issue_token(username, user.get("features", []))
@@ -858,23 +808,15 @@ class Handler(BaseHTTPRequestHandler):
         })
 
 
-def normalize_target(value):
-    value = str(value).strip()
-    if value == "rvc":
-        return "rvc_float"
-    if value == "netease":
-        return "netease"
-    return value
-
-
 def main():
-    parser = argparse.ArgumentParser(description="车机匣本地 WebAPI")
+    parser = argparse.ArgumentParser(description="车机匣云端 WebAPI（参数/配置中心）")
     parser.add_argument("--config", default=os.environ.get("CART_API_CONFIG") or DEFAULT_CONFIG)
     args = parser.parse_args()
     load_config(args.config)
     host, port = CONFIG["host"], int(CONFIG["port"])
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"Cartools Local WebAPI listening on http://{host}:{port}")
+    print(f"Cartools Cloud WebAPI listening on http://{host}:{port}")
+    print("Mode: action-descriptor (no ADB on server; APK executes locally)")
     print("POST /api/login  then use Authorization: Bearer <token>")
     try:
         server.serve_forever()

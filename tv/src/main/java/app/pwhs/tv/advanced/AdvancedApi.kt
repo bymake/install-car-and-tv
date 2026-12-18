@@ -24,13 +24,15 @@ class AdvancedApi(val baseUrl: String, private val token: String? = null) {
             conn.connectTimeout = 6000
             conn.readTimeout = 12000
             conn.setRequestProperty("Accept", "application/json")
+            if (auth && !token.isNullOrBlank()) {
+                // 必须在写 body（会触发连接）之前设置请求头，否则 HttpURLConnection 会抛
+                // "Cannot set request property after connection is made"
+                conn.setRequestProperty("Authorization", "Bearer $token")
+            }
             if (body != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            }
-            if (auth && !token.isNullOrBlank()) {
-                conn.setRequestProperty("Authorization", "Bearer $token")
             }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -64,6 +66,7 @@ class AdvancedApi(val baseUrl: String, private val token: String? = null) {
 
     fun me(): JSONObject = get("/api/me")
     fun deviceStatus(): JSONObject = get("/api/device/status")
+    fun reportDeviceStatus(body: JSONObject): JSONObject = post("/api/device/status", body)
 
     fun login(username: String, password: String): JSONObject =
         post(

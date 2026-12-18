@@ -259,9 +259,11 @@ bundle exec fastlane bump_version version_name:"2.0"
 
 ---
 
-## CarTools Local WebAPI
+## CarTools Cloud WebAPI
 
-这个分支包含车机控制用的本地 WebAPI（`webapi/`，Python 3 标准库，无第三方依赖），用于 App「高级」页的登录鉴权、功能 6/7/9 控制、App 版本检查与更新包分发。
+这个分支包含车机控制用的云端/远程 WebAPI（`webapi/`，Python 3 标准库，无第三方依赖），作为**参数与配置中心**：负责 App「高级」页的登录鉴权、功能权限、配置保存、室外温度联动、设备状态记录、App 版本检查与更新包分发。
+
+**服务端不安装 ADB、不接触车机**：控制类接口只返回动作描述（`action`），由本地 APK 在车机上拼装并执行（发送媒体广播、注入 188/189 按键、写入车机匣 `cartools.xml`），执行结果与设备状态由 App 上报。
 
 快速启动：
 
@@ -270,7 +272,7 @@ cd webapi
 python server.py --config config.json
 ```
 
-默认监听 `0.0.0.0:8090`。完整部署步骤（Windows / Linux systemd、ADB 连接、`config.json` 字段说明、防火墙与 HTTPS、更新发布、常见问题）见 [webapi/README.md](webapi/README.md)。
+默认监听 `0.0.0.0:8090`。完整部署步骤（Windows / Linux systemd、`config.json` 字段说明、接口与 action 协议、防火墙与 HTTPS、更新发布、常见问题）见 [webapi/README.md](webapi/README.md)。
 
 ---
 
