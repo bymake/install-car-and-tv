@@ -33,8 +33,8 @@ App 的「高级」页通过该服务登录、拉取状态并下发参数；服�
 ### 2. 获取代码
 
 ```bash
-git clone -b main https://github.com/bymake/universal-installer-tv.git
-cd universal-installer-tv/webapi
+git clone -b main https://github.com/bymake/install-car-and-tv.git
+cd install-car-and-tv/webapi
 ```
 
 也可以直接把仓库中的 `webapi/` 目录复制到目标机器。
@@ -110,8 +110,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/universal-installer-tv/webapi
-ExecStart=/usr/bin/python3 /opt/universal-installer-tv/webapi/server.py --config /opt/universal-installer-tv/webapi/config.json
+WorkingDirectory=/opt/install-car-and-tv/webapi
+ExecStart=/usr/bin/python3 /opt/install-car-and-tv/webapi/server.py --config /opt/install-car-and-tv/webapi/config.json
 Restart=always
 RestartSec=3
 
