@@ -75,7 +75,7 @@ fun TvApp(modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
     ) {
-        val compact = maxWidth < 720.dp
+        val compact = maxWidth <= 800.dp
         CompositionLocalProvider(LocalTvCompactLayout provides compact) {
             if (compact) {
                 Column(Modifier.fillMaxSize()) {
