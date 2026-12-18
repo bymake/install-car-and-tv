@@ -26,8 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -76,7 +78,19 @@ fun TvApp(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
     ) {
         val compact = maxWidth <= 800.dp
-        CompositionLocalProvider(LocalTvCompactLayout provides compact) {
+        // Auto-scale the phone compact layout: designed at 360dp wide, enlarged uniformly on
+        // wider portrait screens (capped at 2x) so fonts/buttons/cards grow with the display.
+        val baseDensity = LocalDensity.current
+        val compactScale = if (compact) (maxWidth.value / 360f).coerceIn(1f, 2f) else 1f
+        val effectiveDensity = if (compact) {
+            Density(baseDensity.density * compactScale, baseDensity.fontScale)
+        } else {
+            baseDensity
+        }
+        CompositionLocalProvider(
+            LocalTvCompactLayout provides compact,
+            LocalDensity provides effectiveDensity,
+        ) {
             if (compact) {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
