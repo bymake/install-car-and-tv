@@ -118,7 +118,6 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     // 功能 6
     var mediaTakeover by remember { mutableStateOf(AdvancedPrefs.mediaTakeover(context)) }
     var keyChannelOn by remember { mutableStateOf(WheelKeyAccessibilityService.isEnabled(context)) }
-    var keyDiag by remember { mutableStateOf(WheelKeyAccessibilityService.diagnose(context)) }
     val forwardEnabled by remember { mutableStateOf(AdvancedPrefs.forwardEnabled(context)) }
     var customForwardEnabled by remember { mutableStateOf(AdvancedPrefs.customForwardEnabled(context)) }
     var customTarget by remember { mutableStateOf(AdvancedPrefs.customTarget(context)) }
@@ -436,36 +435,18 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         Spacer(Modifier.height(4.dp))
                         // 车机只把自己的应用接在方向盘按键上，第三方播放器收不到按键，
                         // 必须靠无障碍在系统层拦键（照车机匣 base.apk 的做法）。
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                if (keyChannelOn) "按键通道：已开启" else "按键通道：未开启",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                                color = if (keyChannelOn) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.error,
-                            )
-                            AdvChip("详情页", !keyChannelOn, {
-                                WheelKeyAccessibilityService.openDetailSettings(context)
-                            })
-                            AdvChip("设置页", false, {
-                                WheelKeyAccessibilityService.openSettings(context)
-                            })
-                            AdvChip("重新检测", false, {
-                                keyChannelOn = WheelKeyAccessibilityService.isEnabled(context)
-                                keyDiag = WheelKeyAccessibilityService.diagnose(context)
-                            })
-                        }
+                        // 原「详情页 / 设置页 / 重新检测」三个按钮实测本车机无效（无系统无障碍设置页：
+                        // 详情页无 Activity 解析，设置页落到 frameworkpackagestubs 空壳），已删除。
                         Text(
-                            "设置 → 无障碍 → 通用安装：允许后方向盘上/下一曲才能接管（无 root 必须手动开一次）。",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (keyChannelOn) "按键通道：已开启" else "按键通道：未开启",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                            color = if (keyChannelOn) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
                         )
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            keyDiag,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                            "Ranger 国产 游骑侠 专用功能",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         SwitchRow("转发 189 自定义键", customForwardEnabled) {
