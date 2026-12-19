@@ -128,16 +128,14 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     var openAcCloseWindows by remember { mutableStateOf(AdvancedPrefs.cabinOpenAcCloseWindows(context)) }
     var holdSeconds by remember { mutableStateOf(AdvancedPrefs.cabinHoldSeconds(context)) }
 
-    // 功能 9
-    var engineHeatEnabled by remember { mutableStateOf(AdvancedPrefs.engineHeatEnabled(context)) }
-    var engineHeatLevel by remember { mutableStateOf(AdvancedPrefs.engineHeatLevel(context)) }
-    var tempLinkEnabled by remember { mutableStateOf(AdvancedPrefs.tempLinkEnabled(context)) }
-    var tempThresholdText by remember { mutableStateOf(AdvancedPrefs.tempThreshold(context).toString()) }
-    var tempReportText by remember { mutableStateOf("") }
+    // 功能 9：座椅加热联动 —— 当前只展示车况 + 编辑「变量等式」规则（本地持久化）
     var outsideTempText by remember { mutableStateOf("--") }
-    var outsideTempSource by remember { mutableStateOf("") }
     var engineRpmText by remember { mutableStateOf("--") }
-    var linkReason by remember { mutableStateOf("") }
+    var seatRules by remember { mutableStateOf(AdvancedPrefs.seatHeatRules(context)) }
+    fun persistSeatRules(newRules: List<AdvancedPrefs.SeatHeatRule>) {
+        seatRules = newRules
+        AdvancedPrefs.saveSeatHeatRules(context, newRules)
+    }
 
     // 后台保活
     var backgroundEnabled by remember { mutableStateOf(AdvancedPrefs.backgroundEnabled(context)) }
@@ -185,18 +183,8 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
 
     fun applyLinkJson(json: JSONObject?) {
         val link = json?.optJSONObject("seat_heat_link") ?: return
-        if (link.has("link_enabled")) tempLinkEnabled = link.optBoolean("link_enabled", tempLinkEnabled)
-        if (link.has("threshold_c")) {
-            val t = link.optDouble("threshold_c", tempThresholdText.toFloatOrNull()?.toDouble() ?: 10.0).toFloat()
-            tempThresholdText = t.toString()
-        }
         val temp = link.opt("outside_temperature")
         outsideTempText = if (temp == null || temp == JSONObject.NULL) "--" else "${temp}°C"
-        linkReason = link.optString("reason")
-        AdvancedPrefs.saveSeat(
-            context, engineHeatEnabled, engineHeatLevel, tempLinkEnabled,
-            tempThresholdText.toFloatOrNull() ?: 10f,
-        )
         (temp as? Number)?.let { AdvancedPrefs.saveOutsideTemp(context, it.toFloat()) }
     }
 
@@ -233,10 +221,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                 val tempValue = signals.temp.value
                 if (tempValue != null) {
                     outsideTempText = "${tempValue}°C"
-                    outsideTempSource = if (signals.temp.isLive) "车机直读·实时" else "车机直读·静态"
                     AdvancedPrefs.saveOutsideTemp(context, tempValue)
-                } else if (outsideTempText != "--") {
-                    outsideTempSource = "云端上报"
                 }
                 engineRpmText = when {
                     signals.rpm.value == null -> "未上报"
@@ -487,9 +472,10 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                     }
                 }
 
-                item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度 · 转速") }
+item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度 · 转速") }
                 item {
                     SectionCard("联动规则") {
+                        // 车况一行显示：室外温度 xx°  发动机转速 xxxx
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -498,148 +484,134 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "室外温度",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(1.dp))
-                                Text(
-                                    when {
-                                        linkReason.isNotBlank() -> linkReason
-                                        outsideTempText == "--" -> "尚未获取到室外温度"
-                                        outsideTempSource.isNotBlank() -> "室外温度 · $outsideTempSource"
-                                        else -> "当前室外温度"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "室外温度",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(5.dp))
                             Text(
                                 outsideTempText,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
                                 fontWeight = FontWeight.Bold,
-                                color = if (outsideTempText == "--")
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (outsideTempText == "--") MaterialTheme.colorScheme.onSurfaceVariant
                                 else MaterialTheme.colorScheme.primary,
                             )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "发动机转速",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(1.dp))
-                                Text(
-                                    "VHAL ENGINE_RPM 0x11600305",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "发动机转速",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(5.dp))
                             Text(
                                 engineRpmText,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = if (engineRpmText == "--" || engineRpmText == "未上报")
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.height(9.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CompactField(
-                                label = "上报温度°C",
-                                value = tempReportText,
-                                onValueChange = { tempReportText = it },
-                                placeholder = "如 6.5",
-                                keyboardType = KeyboardType.Decimal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            AdvButton("上报", {
-                                val v = tempReportText.trim().toFloatOrNull()
-                                if (v == null) {
-                                    message = "请输入数字温度"
-                                } else {
-                                    runAction("上报室外温度") {
-                                        val json = api().reportOutsideTemperature(v)
-                                        applyLinkJson(json)
-                                        outsideTempText = "${v}°C"
-                                        "室外温度已上报：${v}°C"
-                                    }
-                                }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f).padding(top = 16.dp))
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        SwitchRow("室外温度联动", tempLinkEnabled) { tempLinkEnabled = it }
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CompactField(
-                                label = "阈值°C",
-                                value = tempThresholdText,
-                                onValueChange = { tempThresholdText = it },
-                                placeholder = "10",
-                                keyboardType = KeyboardType.Decimal,
-                                modifier = Modifier.weight(1f),
-                            )
-                            AdvButton("保存联动", {
-                                val t = tempThresholdText.trim().toFloatOrNull()
-                                if (t == null) {
-                                    message = "阈值必须是数字"
-                                } else {
-                                    runAction("保存温度联动") {
-                                        val json = api().putSeatHeatLink(tempLinkEnabled, t)
-                                        applyLinkJson(json)
-                                        AdvancedPrefs.saveSeat(context, engineHeatEnabled, engineHeatLevel, tempLinkEnabled, t)
-                                        "温度联动已保存"
-                                    }
-                                }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f).padding(top = 16.dp))
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        SwitchRow("转速联动座椅加热", engineHeatEnabled) { engineHeatEnabled = it }
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "档位",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            (1..3).forEach { lv ->
-                                AdvChip("${lv}档", engineHeatLevel == lv, { engineHeatLevel = lv })
-                            }
                         }
                         Spacer(Modifier.height(7.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AdvButton("保存座椅配置", {
-                                runAction("保存座椅配置") {
-                                    val body = JSONObject()
-                                        .put("engine_heat_enabled", engineHeatEnabled)
-                                        .put("engine_heat_level", engineHeatLevel)
-                                    val res = api().putSeatHeatConfig(body)
-                                    CarToolsExecutor.execute(context, res)
-                                    AdvancedPrefs.saveSeat(
-                                        context, engineHeatEnabled, engineHeatLevel,
-                                        tempLinkEnabled, tempThresholdText.toFloatOrNull() ?: 10f,
+                        if (seatRules.isEmpty()) {
+                            Text(
+                                "暂无变量等式：点下方「添加」新增一条（室外温度低于设定值 → 开启对应座椅加热挡位）",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(7.dp))
+                        }
+                        seatRules.forEachIndexed { idx, rule ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                            ) {
+                                // 标题行：变量等式 N + 开启开关
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "变量等式 ${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
                                     )
-                                    "座椅配置已保存并下发本地"
+                                    TouchSwitch(
+                                        checked = rule.enabled,
+                                        onCheckedChange = { on ->
+                                            persistSeatRules(seatRules.mapIndexed { i, r ->
+                                                if (i == idx) AdvancedPrefs.SeatHeatRule(r.temp, r.level, on) else r
+                                            })
+                                        },
+                                        compact = true,
+                                    )
                                 }
+                                Spacer(Modifier.height(4.dp))
+                                // 室外温度 [输入框] °
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        "室外温度",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    CompactField(
+                                        label = "",
+                                        value = rule.temp,
+                                        onValueChange = { v ->
+                                            persistSeatRules(seatRules.mapIndexed { i, r ->
+                                                if (i == idx) AdvancedPrefs.SeatHeatRule(v, r.level, r.enabled) else r
+                                            })
+                                        },
+                                        placeholder = "如 10",
+                                        keyboardType = KeyboardType.Decimal,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        "°",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                // 加热挡位 [1档][2档][3档] ... 删除
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        "加热挡位",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    (1..3).forEach { lv ->
+                                        AdvChip("${lv}档", rule.level == lv, {
+                                            persistSeatRules(seatRules.mapIndexed { i, r ->
+                                                if (i == idx) AdvancedPrefs.SeatHeatRule(r.temp, lv, r.enabled) else r
+                                            })
+                                        })
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    AdvChip("删除", false, {
+                                        persistSeatRules(seatRules.filterIndexed { i, _ -> i != idx })
+                                        message = "已删除变量等式 ${idx + 1}"
+                                    })
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AdvButton("添加", {
+                                persistSeatRules(seatRules + AdvancedPrefs.SeatHeatRule("", 1, true))
+                                message = "已添加变量等式 ${seatRules.size}（已本地保存）"
                             }, enabled = !busy, compact = true, modifier = Modifier.weight(1f))
                             AdvButton("手动档位循环", {
                                 runAction("手动档位循环") {
@@ -649,9 +621,14 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                 }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            "变量等式：室外温度低于设定值且开关开启时，车辆启动/车机通电后自动开启对应座椅加热挡位（车机执行链路稍后接入）。",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-
                 item { SectionTitle(code = "03", title = "座舱联动", caption = "CabinLink") }
                 item {
                     SectionCard("车窗与空调") {
@@ -1077,12 +1054,14 @@ private fun CompactField(
         label = "fieldBorder",
     )
     Column(modifier = modifier) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(3.dp))
+        if (label.isNotBlank()) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(3.dp))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

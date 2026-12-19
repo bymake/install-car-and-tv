@@ -147,6 +147,42 @@ object AdvancedPrefs {
         sp(ctx).edit().putFloat("last_outside_temp", temp).commit()
     }
 
+    /**
+     * 座椅加热联动「变量等式」规则：
+     *   室外温度 < temp（°C）且开关开启 → 车机通电后开启座椅加热 level 挡。
+     * 目前只做本地存储与前端编辑，车机侧执行（读温度/VHAL 下发挡位）后续接。
+     */
+    class SeatHeatRule(val temp: String = "", val level: Int = 1, val enabled: Boolean = true)
+
+    fun seatHeatRules(ctx: Context): List<SeatHeatRule> {
+        val raw = sp(ctx).getString("seat_heat_rules", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.optJSONObject(i) ?: return@map SeatHeatRule()
+                SeatHeatRule(
+                    temp = o.optString("temp", ""),
+                    level = o.optInt("level", 1).coerceIn(1, 3),
+                    enabled = o.optBoolean("enabled", true),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveSeatHeatRules(ctx: Context, rules: List<SeatHeatRule>) {
+        val arr = org.json.JSONArray()
+        rules.forEach { r ->
+            arr.put(
+                org.json.JSONObject()
+                    .put("temp", r.temp)
+                    .put("level", r.level)
+                    .put("enabled", r.enabled),
+            )
+        }
+        sp(ctx).edit().putString("seat_heat_rules", arr.toString()).commit()
+    }
+
     // ---- 后台服务状态 ----
     fun lastSyncAt(ctx: Context): Long = sp(ctx).getLong("last_sync_at", 0L)
     fun lastSyncStatus(ctx: Context): String = sp(ctx).getString("last_sync_status", "").orEmpty()
