@@ -139,8 +139,17 @@ object CarSignals {
     fun readOutsideTemperature(context: Context): Float? =
         readOutsideTemperatureSignal(context).value
 
-    /** 发动机转速（rpm）。 */
+    /**
+     * 发动机转速（rpm）。
+     * 优先走 Visteon 私有属性 0x2141a002（car_service shell：get-property-value → int32Values[12]）；
+     * 读不到再退回 Android 标准属性 0x11600305（本机实测一直是「未上报」）。
+     */
     fun readEngineRpmSignal(context: Context): Signal {
+        val vendor = runCatching { EngineHeat.readRpm() }.getOrNull()
+        if (vendor != null && !vendor.isNaN() && vendor >= 0f && vendor <= 12_000f) {
+            Log.i(TAG, "转速 = $vendor rpm（car_service 属性 0x${Integer.toHexString(EngineHeat.PROP_ENGINE_RPM_VENDOR)}[12]）")
+            return Signal(vendor, android.os.SystemClock.uptimeMillis(), EngineHeat.PROP_ENGINE_RPM_VENDOR)
+        }
         val signal = readProperty(context, PROP_ENGINE_RPM)
         val value = signal.value ?: return signal
         if (value.isNaN() || value < 0f || value > 12_000f) {

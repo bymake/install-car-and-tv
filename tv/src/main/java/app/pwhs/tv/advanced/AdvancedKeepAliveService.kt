@@ -45,6 +45,15 @@ class AdvancedKeepAliveService : Service() {
         }
     }
 
+    /** 发动机转速轮询（1s）：rpm ≥ 400 保持 5s → 按「变量等式」开启主驾座椅加热（EngineHeat.pollOnce）。 */
+    private val engineTick = object : Runnable {
+        override fun run() {
+            runCatching { EngineHeat.pollOnce(this@AdvancedKeepAliveService) }
+                .onFailure { android.util.Log.w("CarTools", "转速轮询异常：${it.javaClass.simpleName}: ${it.message}") }
+            if (::handler.isInitialized) handler.postDelayed(this, ENGINE_HEAT_INTERVAL_MS)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         createChannel()
@@ -54,6 +63,7 @@ class AdvancedKeepAliveService : Service() {
         handler = Handler(workerThread.looper)
         scheduleWatchdog()
         handler.post(tick)
+        handler.post(engineTick)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -253,6 +263,7 @@ class AdvancedKeepAliveService : Service() {
         const val WATCHDOG_REQUEST_CODE = 2402
         const val SYNC_INTERVAL_MS = 60_000L
         const val WATCHDOG_INTERVAL_MS = 10 * 60_000L
+        const val ENGINE_HEAT_INTERVAL_MS = 1_000L
 
         fun start(ctx: Context) {
             val intent = Intent(ctx, AdvancedKeepAliveService::class.java)

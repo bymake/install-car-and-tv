@@ -73,6 +73,7 @@ import app.pwhs.tv.advanced.AdvancedPrefs
 import app.pwhs.tv.advanced.CarSignals
 import app.pwhs.tv.advanced.CarToolsExecutor
 import app.pwhs.tv.advanced.MediaKeyDispatcher
+import app.pwhs.tv.advanced.SeatHeat
 import app.pwhs.tv.advanced.WheelKeyAccessibilityService
 import app.pwhs.tv.ui.components.AppleButtonSurface
 import app.pwhs.tv.ui.components.CompactPageHeader
@@ -615,9 +616,8 @@ item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度
                             }, enabled = !busy, compact = true, modifier = Modifier.weight(1f))
                             AdvButton("手动档位循环", {
                                 runAction("手动档位循环") {
-                                    val res = api().seatHeatCycle(false)
-                                    CarToolsExecutor.execute(context, res)
-                                    res.optString("message").ifBlank { "已触发座椅加热档位循环" }
+                                    // 直连 Visteon IHvacBinder：tx27 读档 → (display+1)%4 → tx26 写回（wire=display+1）
+                                    SeatHeat.cycle(context)
                                 }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }
