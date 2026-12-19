@@ -122,6 +122,20 @@
                 android:resource="@xml/wheel_keys" />
         </service>
 
+        <!-- 方向盘媒体键 · 后台播放通道：通知使用权监听（只为了拿到
+             MediaSessionManager.getActiveSessions 授权，不读通知内容）。
+             汽水音乐 / 抖音在后台播放时无障碍竖滑落不到它们的窗口上，
+             靠这个拿到活动媒体会话的 MediaController 直接 skipToNext/skipToPrevious。 -->
+        <service
+            android:name=".advanced.CarToolsNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- singleTop so "Open with" on an already-running app delivers to onNewIntent
              instead of stacking a second copy of the whole TV UI. -->
         <activity

@@ -1,9 +1,13 @@
 package app.pwhs.tv.advanced
 
 import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -212,7 +216,15 @@ object MediaKeyDispatcher {
             return true to "Auxio 会话"
         }
 
-        // 6) 兜底：显式点名 Auxio 的 MediaButtonReceiver 发 ACTION_MEDIA_BUTTON，DOWN(0)/UP(1) 各一次
+        // 6) 后台播放的三方播放器（汽水音乐 / 抖音 / 其它）：直连系统「活动媒体会话」切歌
+        //    车机 MediaSessionService 里记着当前媒体键会话（dumpsys media_session:
+        //    "Media button session is com.luna.music/Tag"）。前台的竖滑手势落不到后台窗口上，
+        //    但通过「通知使用权」授权 MediaSessionManager.getActiveSessions(ComponentName)
+        //    拿到的 MediaController 可以直接 transportControls.skipToNext()/skipToPrevious()，
+        //    前台/后台播放（桌面、导航、本 App 在最前）一律有效，且不往系统注入按键事件。
+        skipViaActiveSession(context, type)?.let { return true to it }
+
+        // 7) 兜底：显式点名 Auxio 的 MediaButtonReceiver 发 ACTION_MEDIA_BUTTON，DOWN(0)/UP(1) 各一次
         for (action in intArrayOf(0, 1)) {
             runCatching {
                 context.sendBroadcast(
@@ -227,6 +239,53 @@ object MediaKeyDispatcher {
     }
 
     // ---- WheelMediaKeys 的辅助方法（1:1） ----
+
+    /** 活动媒体会话的白名单优先级（车机常见播放器；不在表里的在播会话排在最后也会被尝试）。 */
+    private val SESSION_PRIORITY = listOf(
+        PKG_LUNA, PKG_DOUYIN, PKG_NETEASE_IOT, "com.netease.cloudmusic",
+        "com.tencent.qqmusiccar", "com.tencent.qqmusic",
+        "com.kugou.android.auto", "com.kugou.android",
+        "cn.kuwo.kwmusiccar", "cn.kuwo.player",
+        "com.ximalaya.ting.android.car", "com.ximalaya.ting.android",
+        "com.bilibili.bilithings", "com.apple.android.music", AuxioPlayback.PACKAGE,
+    )
+
+    private fun activeSessionControllers(context: Context): List<MediaController> = runCatching {
+        val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            ?: return emptyList()
+        val listener = ComponentName(context, CarToolsNotificationListener::class.java)
+        msm.getActiveSessions(listener).orEmpty()
+    }.onFailure {
+        Log.w(TAG, "读取活动媒体会话失败（通知使用权未开启？）：${it.javaClass.simpleName}: ${it.message}")
+    }.getOrDefault(emptyList())
+
+    /**
+     * 直连「正在播放（state=3）」的活动媒体会话切歌（后台播放也可用）。
+     * 命中返回通道说明；没有可用的在播会话返回 null（继续走后面的兜底分支）。
+     */
+    private fun skipViaActiveSession(context: Context, type: Int): String? {
+        val playing = activeSessionControllers(context).filter { c ->
+            val st = runCatching { c.playbackState?.state }.getOrNull()
+            st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+        }
+        if (playing.isEmpty()) return null
+        val ranked = playing.sortedBy { c ->
+            val i = SESSION_PRIORITY.indexOf(c.packageName)
+            if (i < 0) SESSION_PRIORITY.size else i
+        }
+        for (c in ranked) {
+            val pkg = c.packageName ?: continue
+            val controls = c.transportControls ?: continue
+            val next = type == MEDIA_TYPE_NEXT
+            val ok = runCatching {
+                if (next) controls.skipToNext() else controls.skipToPrevious()
+                true
+            }.getOrDefault(false)
+            Log.i(TAG, "active-session skip pkg=$pkg next=$next ok=$ok")
+            if (ok) return "$pkg 直连媒体会话"
+        }
+        return null
+    }
 
     private fun installed(context: Context, packageName: String): Boolean = runCatching {
         context.packageManager.getPackageInfo(packageName, 0)

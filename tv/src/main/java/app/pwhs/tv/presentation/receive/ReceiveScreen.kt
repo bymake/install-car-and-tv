@@ -717,6 +717,10 @@ private fun ConnectedDeviceCard(
     client: ConnectedClient,
     onDisconnect: () -> Unit
 ) {
+    // Portrait (compact) has ~259dp of usable height here: keep icon/typography/spacings tight
+    // so the subtitle and the disconnect button are never clipped (1.15.11 screenshot showed
+    // "请在设备上选择或拖拽 APK 文" cut off with the button pushed off-card).
+    val compact = app.pwhs.tv.LocalTvCompactLayout.current
     Surface(
         shape = RoundedCornerShape(24.dp),
         colors = SurfaceDefaults.colors(
@@ -725,15 +729,15 @@ private fun ConnectedDeviceCard(
         modifier = Modifier
             .widthIn(max = 520.dp)
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(if (compact) 10.dp else 16.dp)
     ) {
         Column(
-            modifier = Modifier.padding(28.dp),
+            modifier = Modifier.padding(if (compact) 12.dp else 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(if (compact) 40.dp else 64.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
@@ -741,50 +745,54 @@ private fun ConnectedDeviceCard(
                 Icon(
                     Icons.Rounded.PhoneAndroid,
                     contentDescription = null,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(if (compact) 22.dp else 36.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 16.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(if (compact) 8.dp else 10.dp)
                         .clip(CircleShape)
                         .background(androidx.compose.ui.graphics.Color(0xFF10B981))
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
                 Text(
                     stringResource(R.string.tv_receive_device_connected_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
             Text(
                 "${client.deviceName} (${client.ip})",
-                style = MaterialTheme.typography.titleMedium,
+                style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
             Text(
                 stringResource(R.string.tv_receive_device_connected_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(24.dp))
-            if (app.pwhs.tv.LocalTvCompactLayout.current) {
+            Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
+            if (compact) {
                 TouchButton(
                     text = stringResource(R.string.tv_receive_btn_disconnect),
                     onClick = onDisconnect,
                     primary = false,
                     icon = Icons.Rounded.LinkOff,
+                    compact = true,
                 )
             } else {
             AppleTvButton(
