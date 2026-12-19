@@ -8,6 +8,8 @@ import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -45,6 +47,51 @@ object MediaKeyDispatcher {
     private var lastDirection: String = ""
     @Volatile
     private var lastDispatchAt: Long = 0L
+
+    // ---- 第 7 步「后台无会话播放器：拉起前台 → 竖滑」的异步等待 ----
+    // 不能在 onReceive（主线程）里 sleep 等抖音冷启动：本进程的无障碍服务回调（前台窗口变化）也跑在
+    // 主线程上，阻塞主线程会让 a11y 事件一直排队 → VisiblePackages.top() 停在旧值，实测每次都是等到
+    // 超时后 20ms 事件才到。所以改为：拉起播放器后立即返回，用 Handler 轮询 top，等它真正到前台再竖滑。
+    private const val BG_LAUNCH_TIMEOUT_MS = 10000L
+    private const val BG_SWIPE_SETTLE_MS = 350L
+    private val MAIN_HANDLER by lazy { Handler(Looper.getMainLooper()) }
+    private class PendingBgSwipe(val context: Context, val pkg: String, val type: Int, val startedAt: Long)
+    @Volatile
+    private var pendingBgSwipe: PendingBgSwipe? = null
+
+    private val bgSwipePoll = object : Runnable {
+        override fun run() {
+            val p = pendingBgSwipe ?: return
+            val top = topPackage(p.context)
+            if (isForegroundPlayer(p.context, top, p.pkg)) {
+                pendingBgSwipe = null
+                Log.i(TAG, "bg-player ${p.pkg} 已回到前台（top=$top），${BG_SWIPE_SETTLE_MS}ms 后竖滑")
+                MAIN_HANDLER.postDelayed({ doBgSwipe(p) }, BG_SWIPE_SETTLE_MS)
+                return
+            }
+            if (SystemClock.elapsedRealtime() - p.startedAt > BG_LAUNCH_TIMEOUT_MS) {
+                pendingBgSwipe = null
+                Log.w(TAG, "bg-player 拉起 ${p.pkg} 未回到前台（top=$top）")
+                return
+            }
+            MAIN_HANDLER.postDelayed(this, 120L)
+        }
+    }
+
+    private fun doBgSwipe(p: PendingBgSwipe) {
+        val next = p.type == MEDIA_TYPE_NEXT
+        val swiped = WheelKeyAccessibilityService.swipeVertical(next)
+        Log.i(TAG, "bg-launch swipe pkg=${p.pkg} next=$next ok=$swiped")
+        val channel = if (swiped) {
+            "拉起${playerName(p.pkg)}后竖滑·${if (next) "下一首" else "上一首"}"
+        } else {
+            "拉起${playerName(p.pkg)}后竖滑失败"
+        }
+        val direction = if (next) "next" else "previous"
+        Log.i(TAG, "方向盘媒体键 $direction -> $channel")
+        runCatching { AdvancedPrefs.saveSyncStatus(p.context, "方向盘媒体键 $direction · $channel") }
+        synchronized(DEBOUNCE_LOCK) { lastDispatchAt = SystemClock.elapsedRealtime() }
+    }
 
     // ---- 车机广播入口常量 ----
     const val ACTION_CARPLAY_MEDIA = "com.ts.cockpit.carplay.action.media"
@@ -112,6 +159,12 @@ object MediaKeyDispatcher {
         val channel = runCatching { dispatch(app, direction) }.getOrElse { err ->
             Log.w(TAG, "媒体键派发异常：${err.message}")
             "派发失败：${err.message}"
+        }
+        // 派发完成后再刷新一次时间戳：兜底通道"拉起前台 + 竖滑"要 2~3 秒，期间排队在同进程主线程上的
+        // 第二个接收器（清单接收器 + 无障碍动态接收器各收一次）会在本次返回后才执行，若不刷新会被
+        // 误当成新按键再滑一次（跳两首）。
+        synchronized(DEBOUNCE_LOCK) {
+            lastDispatchAt = SystemClock.elapsedRealtime()
         }
         onResult(channel)
     }
@@ -224,7 +277,35 @@ object MediaKeyDispatcher {
         //    前台/后台播放（桌面、导航、本 App 在最前）一律有效，且不往系统注入按键事件。
         skipViaActiveSession(context, type)?.let { return true to it }
 
-        // 7) 兜底：显式点名 Auxio 的 MediaButtonReceiver 发 ACTION_MEDIA_BUTTON，DOWN(0)/UP(1) 各一次
+        // 7) 后台在播、但已经拿不到 MediaSession 的播放器（实测抖音按 HOME 后仍持有音频焦点、
+        //    AudioTrack=started 继续出声，但它的 MediaSession 已从 MediaSessionService 里消失 →
+        //    上一条会话通道看不到它，竖滑又只对前台窗口有效）：
+        //    此时 AudioManager.isMusicActive()=true 但没有任何在播会话 → 取"最近在前台的播放器"
+        //    （没有记录时退回抖音）把它拉到前台 → 等它成为 top → 竖滑上/下滑切视频。
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val musicActive = runCatching { audio?.isMusicActive == true }.getOrDefault(false)
+        // 注意：这台车机的 AudioService 对 isMusicActive() 回报不可靠（播放中 mMusicActiveMs 仍是 0），
+        // 所以再加一条"最近在前台过的播放器"记忆作为触发条件（进程活着期间一直有效）。
+        val lastPlayer = VisiblePackages.lastPlayer()
+        if (musicActive || lastPlayer != null) {
+            val bgAudioPkg = listOfNotNull(lastPlayer, PKG_DOUYIN)
+                .firstOrNull { it in SESSION_PRIORITY && installed(context, it) }
+            if (bgAudioPkg != null) {
+                if (pendingBgSwipe != null) {
+                    Log.d(TAG, "bg-player 已在等待 ${pendingBgSwipe?.pkg} 回前台，本次忽略")
+                    return true to "正在拉起播放器切歌…"
+                }
+                Log.i(TAG, "bg-player no-session pkg=$bgAudioPkg (musicActive=$musicActive lastPlayer=$lastPlayer) -> 拉起前台后竖滑")
+                if (launchToFront(context, bgAudioPkg)) {
+                    // 抖音被 HOME 后在后台，冷启动回前台实测 2.6s~5s（先起 SplashActivity）；异步轮询等它到前台
+                    pendingBgSwipe = PendingBgSwipe(context.applicationContext, bgAudioPkg, type, SystemClock.elapsedRealtime())
+                    MAIN_HANDLER.post(bgSwipePoll)
+                    return true to "拉起${playerName(bgAudioPkg)}后竖滑·${if (type == MEDIA_TYPE_NEXT) "下一首" else "上一首"}"
+                }
+            }
+        }
+
+        // 8) 兜底：显式点名 Auxio 的 MediaButtonReceiver 发 ACTION_MEDIA_BUTTON，DOWN(0)/UP(1) 各一次
         for (action in intArrayOf(0, 1)) {
             runCatching {
                 context.sendBroadcast(
