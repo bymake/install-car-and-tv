@@ -58,6 +58,7 @@ class AdvancedKeepAliveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!AdvancedPrefs.keepAliveNeeded(this)) {
+            ensureWheelMediaKeys() // 走"接管已关闭"分支：注销按键接收器
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -69,27 +70,49 @@ class AdvancedKeepAliveService : Service() {
     }
 
     override fun onDestroy() {
-        wheelReceiver?.let { runCatching { unregisterReceiver(it) } }
-        wheelReceiver = null
+        unregisterWheelReceiver()
         if (::handler.isInitialized) handler.removeCallbacksAndMessages(null)
         if (::workerThread.isInitialized) workerThread.quitSafely()
         super.onDestroy()
     }
 
+    private fun unregisterWheelReceiver() {
+        wheelReceiver?.let { r ->
+            runCatching { unregisterReceiver(r) }
+            android.util.Log.i("CarTools", "方向盘媒体键接收器已注销")
+        }
+        wheelReceiver = null
+    }
+
     /**
      * 1:1 照 base.apk CarToolsService.ensureWheelMediaKeys：
-     *   开关关掉 → 不注册；
+     *   开关关掉 → 不注册（并注销已注册的接收器）；
      *   否则 MediaKeySetup.ensure → NeteasePlayback.ensure → AuxioPlayback.ensure → 动态注册车机媒体键广播接收器。
+     *
+     * 现场修正（"接管开关 关闭后再打开 无效"）：
+     *   - 关闭时真正注销接收器、断开播放器会话探针；
+     *   - 每次开启都先注销再重新注册一份新的接收器，并重置去抖、刷新一次可见窗口，
+     *     保证关→开之后通道是全新的（不依赖旧注册是否还活着）。
      */
     private fun ensureWheelMediaKeys() {
         if (!AdvancedPrefs.mediaTakeover(this)) {
-            android.util.Log.i("CarTools", "媒体键接管已关闭，服务不注册按键接收器")
+            unregisterWheelReceiver()
+            runCatching { NeteasePlayback.stop() }
+            runCatching { AuxioPlayback.stop() }
+            android.util.Log.i("CarTools", "媒体键接管已关闭：已注销按键接收器")
             return
         }
         MediaKeySetup.ensure(this)
         NeteasePlayback.ensure(this)
         AuxioPlayback.ensure(this)
+        unregisterWheelReceiver()
         registerWheelReceiver()
+        MediaKeyDispatcher.resetDebounce()
+        val resynced = WheelKeyAccessibilityService.requestResync()
+        android.util.Log.i(
+            "CarTools",
+            "媒体键接管已开启：按键接收器已注册（无障碍=${WheelKeyAccessibilityService.isEnabled(this)} resync=$resynced）",
+        )
     }
 
     /**
@@ -100,7 +123,6 @@ class AdvancedKeepAliveService : Service() {
      * 也就是「用户必须手动打开一次 APP」才生效，车机重启后按键就没反应。
      */
     private fun registerWheelReceiver() {
-        if (wheelReceiver != null) return
         val receiver = WheelMediaReceiver()
         val filter = IntentFilter().apply {
             addAction(MediaKeyDispatcher.ACTION_CARPLAY_MEDIA)

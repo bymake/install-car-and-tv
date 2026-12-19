@@ -32,8 +32,8 @@ android {
         applicationId = "app.pwhs.universalinstaller"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 2049
-        versionName = "1.15.9"
+        versionCode = 2051
+        versionName = "1.15.11"
 
     }
 

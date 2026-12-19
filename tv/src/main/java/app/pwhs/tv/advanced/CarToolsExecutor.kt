@@ -26,14 +26,21 @@ object CarToolsExecutor {
 
     private data class ShellResult(val exitCode: Int, val output: String)
 
-    fun execute(context: Context, response: JSONObject) {
-        val action = response.optJSONObject("action") ?: return
-        when (val type = action.optString("type")) {
+    /**
+     * 执行服务端下发的本地动作，返回给 UI 展示的通道/结果说明（无说明时返回空串）。
+     */
+    fun execute(context: Context, response: JSONObject): String {
+        val action = response.optJSONObject("action") ?: return ""
+        return when (val type = action.optString("type")) {
             "media_key", "media_broadcast" -> sendMediaKey(context, action.optString("direction"))
-            "keyevent" -> sendKeyEvent(action.optInt("key"))
+            "keyevent" -> {
+                sendKeyEvent(action.optInt("key"))
+                "已注入按键 ${action.optInt("key")}"
+            }
             "apply_prefs" -> {
                 val updates = action.optJSONObject("updates") ?: JSONObject()
                 applyCartoolsPrefs(context, updates)
+                ""
             }
             else -> throw IOException("未知的本地动作类型：$type")
         }
@@ -60,12 +67,11 @@ object CarToolsExecutor {
     }
 
     /**
-     * 媒体键：按车机现场方案派发（网易云 IoT -> 活动媒体会话 -> MEDIA_BUTTON 广播），
-     * 与方向盘按键接收器走同一套通道，避免两处行为不一致。
+     * 媒体键（高级页「上一首/下一首」按钮）：走 dispatchFromUi ——
+     * 常规通道没命中时会把最近的播放器拉到前台再派发（按钮按下时前台是本 App 自己）。
      */
-    private fun sendMediaKey(context: Context, direction: String) {
-        MediaKeyDispatcher.dispatch(context, direction)
-    }
+    private fun sendMediaKey(context: Context, direction: String): String =
+        MediaKeyDispatcher.dispatchFromUi(context.applicationContext, direction)
 
     private fun sendKeyEvent(key: Int) {
         if (key <= 0) throw IOException("非法按键参数：$key")

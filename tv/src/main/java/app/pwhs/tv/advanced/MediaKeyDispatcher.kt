@@ -58,6 +58,7 @@ object MediaKeyDispatcher {
     const val NETEASE_KEY_EXTRA = "KeyEvent.keyCode"
     const val PKG_DOUYIN = "com.ss.android.ugc.aweme"
     const val PKG_LUNA = "com.luna.music"
+    const val PKG_SYSTEMUI = "com.android.systemui"
 
     fun directionFor(carplayMediaType: Int): String? = when (carplayMediaType) {
         MEDIA_TYPE_NEXT -> "next"
@@ -111,18 +112,53 @@ object MediaKeyDispatcher {
         onResult(channel)
     }
 
+    /** 清掉 800ms 去抖状态（开关切换 / 高级页按钮点击时调用，避免"刚按过就被吞"）。 */
+    fun resetDebounce() {
+        synchronized(DEBOUNCE_LOCK) {
+            lastDirection = ""
+            lastDispatchAt = 0L
+        }
+    }
+
     /** 同步派发（返回实际走的通道说明，写 UI 状态 / 日志）。 */
     fun dispatch(context: Context, direction: String): String {
         val app = context.applicationContext
-        return dispatchType(app, typeFor(direction))
+        return dispatchTypeChecked(app, typeFor(direction)).second
+    }
+
+    /**
+     * 高级页「上一首 / 下一首」按钮专用（用户手动点的测试按钮）。
+     *
+     * 现场问题：点按钮时前台就是本 App 自己，竖滑手势落不到播放器窗口上，
+     * VisiblePackages 里也没有汽水音乐/抖音 → 所有分支落空 → 看起来"按钮无效"。
+     * 这里在常规派发没命中时，把最近在前台的播放器（或已安装的汽水音乐/抖音）拉到前台，
+     * 等它成为前台窗口后再派发一次（与方向盘广播走同一套 channel）。
+     */
+    fun dispatchFromUi(context: Context, direction: String): String {
+        val app = context.applicationContext
+        val type = typeFor(direction)
+        resetDebounce()
+        val first = dispatchTypeChecked(app, type)
+        if (first.first) return first.second
+
+        val player = candidatePlayer(app) ?: return first.second
+        Log.i(TAG, "UI 按钮派发未命中（${first.second}），拉起前台播放器 $player 后重试")
+        if (!launchToFront(app, player)) return first.second
+        val ready = waitForForeground(app, player, 3000L)
+        Log.i(TAG, "UI 按钮派发：$player 回到前台=$ready top=${topPackage(app)}")
+        if (!ready) return "已尝试拉起 $player 但未回到前台"
+        // 等播放器首帧/信息流稳定，否则手势落在启动过渡画面上
+        SystemClock.sleep(350L)
+        val second = dispatchTypeChecked(app, type)
+        return if (second.first) "${second.second}（已切到 ${playerName(player)}）" else second.second
     }
 
     // ======================================================================
-    // 1:1 复刻 WheelMediaKeys.dispatch(Context, Int)
+    // 1:1 复刻 WheelMediaKeys.dispatch(Context, Int)（返回 handled + 通道说明）
     // ======================================================================
 
-    private fun dispatchType(context: Context, type: Int): String {
-        val code = keyCode(type) ?: return "未知媒体类型 $type"
+    private fun dispatchTypeChecked(context: Context, type: Int): Pair<Boolean, String> {
+        val code = keyCode(type) ?: return false to "未知媒体类型 $type"
 
         // MediaKeySetup.ensure(ctx)
         MediaKeySetup.ensure(context)
@@ -136,26 +172,26 @@ object MediaKeyDispatcher {
 
         // 1) 网易云 IoT：useNetease → neteaseSwcIntent → sendBroadcast → true
         if (useNetease) {
-            val swc = neteaseSwcIntent(type) ?: return "未知媒体类型 $type"
+            val swc = neteaseSwcIntent(type) ?: return false to "未知媒体类型 $type"
             runCatching { context.sendBroadcast(swc) }
                 .onFailure { Log.w(TAG, "网易云 SWC 广播失败：${it.message}") }
-            return "网易云 IoT SWC 广播"
+            return true to "网易云 IoT SWC 广播"
         }
 
         // 2) 汽水音乐前台（竖屏信息流）：车机现场实测它不吃媒体键，照 base 对抖音的竖滑处理
-        if (top == PKG_LUNA || VisiblePackages.contains(PKG_LUNA)) {
+        if (isForegroundPlayer(context, top, PKG_LUNA)) {
             val next = type == MEDIA_TYPE_NEXT
             val swiped = WheelKeyAccessibilityService.swipeVertical(next)
             Log.i(TAG, "luna swipe next=$next ok=$swiped")
-            if (swiped) return if (next) "汽水音乐上滑·下一首" else "汽水音乐下滑·上一首"
+            if (swiped) return true to if (next) "汽水音乐上滑·下一首" else "汽水音乐下滑·上一首"
         }
 
         // 3) 抖音：top == 抖音 || VisiblePackages.contains(抖音) → swipeVertical(type == 3)
-        if (top == PKG_DOUYIN || VisiblePackages.contains(PKG_DOUYIN)) {
+        if (isForegroundPlayer(context, top, PKG_DOUYIN)) {
             val next = type == MEDIA_TYPE_NEXT
             val swiped = WheelKeyAccessibilityService.swipeVertical(next)
             Log.i(TAG, "douyin swipe next=$next ok=$swiped")
-            if (swiped) return if (next) "抖音上滑·下一个" else "抖音下滑·上一个"
+            if (swiped) return true to if (next) "抖音上滑·下一个" else "抖音下滑·上一个"
         }
 
         // 4) Auxio（前台可控）：AuxioPlayback.ensure → isControllable && (top==Auxio || 可见)
@@ -167,13 +203,13 @@ object MediaKeyDispatcher {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             audio.dispatchMediaKeyEvent(KeyEvent(0, code))
             audio.dispatchMediaKeyEvent(KeyEvent(1, code))
-            return "Auxio 媒体键"
+            return true to "Auxio 媒体键"
         }
 
         // 5) Auxio 后台：走 MediaController 会话 skipToNext / skipToPrevious
         if (AuxioPlayback.skip(type)) {
             Log.i(TAG, "auxio skip via session type=$type")
-            return "Auxio 会话"
+            return true to "Auxio 会话"
         }
 
         // 6) 兜底：显式点名 Auxio 的 MediaButtonReceiver 发 ACTION_MEDIA_BUTTON，DOWN(0)/UP(1) 各一次
@@ -186,7 +222,8 @@ object MediaKeyDispatcher {
                 )
             }
         }
-        return "MEDIA_BUTTON 兜底"
+        val handled = installed(context, AuxioPlayback.PACKAGE)
+        return handled to if (handled) "MEDIA_BUTTON 兜底" else "未找到可用通道（前台=$top）"
     }
 
     // ---- WheelMediaKeys 的辅助方法（1:1） ----
@@ -195,6 +232,50 @@ object MediaKeyDispatcher {
         context.packageManager.getPackageInfo(packageName, 0)
         true
     }.getOrDefault(false)
+
+    /** 刚刚切前台不久（ms）：播放器切前台瞬间可能被 systemui 的窗口事件把 top 冲掉，用这段时间的记忆兜住。 */
+    private const val RECENT_FOREGROUND_MS = 5000L
+
+    /**
+     * 目标播放器是否真的在最前台。
+     * top 已知时以 top 为准（避免"可见集合里有、但其实不在前台"时把竖滑手势滑到别的 App 上）；
+     * top 未知/是状态栏（systemui）时退回可见集合判断（base 原逻辑）+ 最近 5 秒的前台记忆。
+     */
+    private fun isForegroundPlayer(context: Context, top: String?, pkg: String): Boolean = when {
+        top == pkg -> true
+        top.isNullOrEmpty() || top == PKG_SYSTEMUI ->
+            VisiblePackages.contains(pkg) || VisiblePackages.recentlyTop(pkg, RECENT_FOREGROUND_MS)
+        else -> false
+    }
+
+    /** 高级页按钮兜底用的候选播放器：最近前台播放器 → 汽水音乐 → 抖音 → 网易云。 */
+    private fun candidatePlayer(context: Context): String? {
+        val order = listOfNotNull(VisiblePackages.lastPlayer(), PKG_LUNA, PKG_DOUYIN, PKG_NETEASE_IOT).distinct()
+        return order.firstOrNull { installed(context, it) }
+    }
+
+    private fun playerName(pkg: String): String = when (pkg) {
+        PKG_LUNA -> "汽水音乐"
+        PKG_DOUYIN -> "抖音"
+        PKG_NETEASE_IOT -> "网易云"
+        else -> pkg
+    }
+
+    private fun launchToFront(context: Context, pkg: String): Boolean = runCatching {
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        context.startActivity(intent)
+        true
+    }.onFailure { Log.w(TAG, "拉起 $pkg 失败：${it.message}") }.getOrDefault(false)
+
+    private fun waitForForeground(context: Context, pkg: String, timeoutMs: Long): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (isForegroundPlayer(context, topPackage(context), pkg)) return true
+            SystemClock.sleep(120L)
+        }
+        return isForegroundPlayer(context, topPackage(context), pkg)
+    }
 
     private fun isForeground(context: Context, packageName: String): Boolean =
         VisiblePackages.contains(packageName) || topPackage(context) == packageName

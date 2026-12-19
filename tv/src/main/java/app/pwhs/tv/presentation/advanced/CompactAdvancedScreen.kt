@@ -72,6 +72,7 @@ import app.pwhs.tv.advanced.AdvancedKeepAliveService
 import app.pwhs.tv.advanced.AdvancedPrefs
 import app.pwhs.tv.advanced.CarSignals
 import app.pwhs.tv.advanced.CarToolsExecutor
+import app.pwhs.tv.advanced.MediaKeyDispatcher
 import app.pwhs.tv.advanced.WheelKeyAccessibilityService
 import app.pwhs.tv.ui.components.AppleButtonSurface
 import app.pwhs.tv.ui.components.CompactPageHeader
@@ -297,6 +298,11 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
         CompactPageHeader(title = "高级")
         val policyLoading = !policyReady || loginRequired == null
         val needLogin = loginRequired == true && !loggedIn
+        // 操作结果固定在标题下方显示：以前放在列表末尾，点上方按钮后要滚到底才看得到，像是"没保存/没反应"
+        if (!policyLoading && !needLogin && message.isNotBlank()) {
+            StatusBanner(message, error = isErrorText(message))
+            Spacer(Modifier.height(6.dp))
+        }
         if (policyLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -386,15 +392,15 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                             AdvButton("上一首", {
                                 runAction("上一首") {
                                     val res = api().wheelMedia("previous")
-                                    CarToolsExecutor.execute(context, res)
-                                    "已切换上一首"
+                                    val channel = CarToolsExecutor.execute(context, res)
+                                    "上一首：${channel.ifBlank { "已下发" }}"
                                 }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                             AdvButton("下一首", {
                                 runAction("下一首") {
                                     val res = api().wheelMedia("next")
-                                    CarToolsExecutor.execute(context, res)
-                                    "已切换下一首"
+                                    val channel = CarToolsExecutor.execute(context, res)
+                                    "下一首：${channel.ifBlank { "已下发" }}"
                                 }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }
@@ -418,8 +424,14 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         Spacer(Modifier.height(6.dp))
                         SwitchRow("接管媒体键", mediaTakeover) {
                             mediaTakeover = it
-                            persistWheel()
-                            if (it) AdvancedKeepAliveService.start(context)
+                            persistWheel() // commit 写盘：advanced_panel.media_takeover
+                            MediaKeyDispatcher.resetDebounce()
+                            // 开 / 关都通知保活服务重新应用：开 → 注销旧接收器后再注册新的；关 → 注销接收器
+                            AdvancedKeepAliveService.start(context)
+                            WheelKeyAccessibilityService.requestResync()
+                            keyChannelOn = WheelKeyAccessibilityService.isEnabled(context)
+                            message = if (it) "媒体键接管已开启（已写盘并重新注册按键接收器）"
+                            else "媒体键接管已关闭（已写盘并注销按键接收器）"
                         }
                         Spacer(Modifier.height(4.dp))
                         // 车机只把自己的应用接在方向盘按键上，第三方播放器收不到按键，
@@ -746,10 +758,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                     }
                 }
 
-                if (message.isNotBlank()) {
-                    item { StatusBanner(message, error = isErrorText(message)) }
                 }
-            }
         }
     }
 }

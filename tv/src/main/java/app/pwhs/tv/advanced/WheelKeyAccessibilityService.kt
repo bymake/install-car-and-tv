@@ -55,6 +55,7 @@ class WheelKeyAccessibilityService : AccessibilityService() {
         //   TYPE_WINDOWS_CHANGED(0x400000) → syncReverse()
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             VisiblePackages.noteTop(pkg)
+            VisiblePackages.notePlayer(pkg)
             syncVisibleWindows()
         } else if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             syncVisibleWindows()
@@ -68,15 +69,31 @@ class WheelKeyAccessibilityService : AccessibilityService() {
 
     /**
      * 1:1 照 base.apk InputWatchService.syncReverse：遍历 AccessibilityService.windows，
-     * 取 displayId==0 的窗口根节点包名 → VisiblePackages.update(list) → noteTop(list.firstOrNull())。
+     * 取 displayId==0 的窗口根节点包名 → VisiblePackages.update(list) → noteTop(...)。
+     *
+     * 现场修正：旧实现 noteTop 取的是列表第一个（常常是 com.android.systemui 状态栏窗口），
+     * 导致"前台是谁"判断失真。这里改为优先取系统标记 isActive 的应用窗口包名，
+     * 取不到才退回列表第一个；同时记住真正的前台播放器（供高级页按钮兜底用）。
      */
     private fun syncVisibleWindows() {
-        val packages = windows.orEmpty().mapNotNull { w ->
-            val displayId = if (android.os.Build.VERSION.SDK_INT >= 30) w.displayId else 0
-            if (displayId != 0) null else w.root?.packageName?.toString()
+        val wins = windows.orEmpty()
+        fun displayOk(w: android.view.accessibility.AccessibilityWindowInfo): Boolean =
+            if (android.os.Build.VERSION.SDK_INT >= 30) w.displayId == 0 else true
+        val packages = wins.mapNotNull { w ->
+            if (!displayOk(w)) null else runCatching { w.root?.packageName?.toString() }.getOrNull()
         }
         VisiblePackages.update(packages)
-        VisiblePackages.noteTop(packages.firstOrNull())
+        val active = wins.firstOrNull { w ->
+            displayOk(w) &&
+                w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                w.isActive
+        }?.let { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
+        if (!active.isNullOrBlank()) {
+            VisiblePackages.noteTop(active)
+            VisiblePackages.notePlayer(active)
+        }
+        // active 取不到时保留上一次的 top（旧写法退回列表第一个，常常是 systemui 状态栏，
+        // 会把"前台是谁"冲成 systemui，切前台瞬间尤其明显）
     }
 
     override fun onInterrupt() = Unit
@@ -135,6 +152,12 @@ class WheelKeyAccessibilityService : AccessibilityService() {
         @Volatile
         var lastTopPackage: String = ""
             private set
+
+        /** 开关重开 / 派发前强制刷新一次"当前可见窗口 + 前台包名"（无障碍没绑定时静默跳过）。 */
+        fun requestResync(): Boolean {
+            val service = instance ?: return false
+            return runCatching { service.syncVisibleWindows(); true }.getOrDefault(false)
+        }
 
         /**
          * 竖滑切歌（1:1 照 base.apk `InputWatchService$Companion.swipeVertical`）：
