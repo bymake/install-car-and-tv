@@ -48,50 +48,16 @@ object MediaKeyDispatcher {
     @Volatile
     private var lastDispatchAt: Long = 0L
 
-    // ---- 第 7 步「后台无会话播放器：拉起前台 → 竖滑」的异步等待 ----
-    // 不能在 onReceive（主线程）里 sleep 等抖音冷启动：本进程的无障碍服务回调（前台窗口变化）也跑在
-    // 主线程上，阻塞主线程会让 a11y 事件一直排队 → VisiblePackages.top() 停在旧值，实测每次都是等到
-    // 超时后 20ms 事件才到。所以改为：拉起播放器后立即返回，用 Handler 轮询 top，等它真正到前台再竖滑。
-    private const val BG_LAUNCH_TIMEOUT_MS = 10000L
-    private const val BG_SWIPE_SETTLE_MS = 350L
-    private val MAIN_HANDLER by lazy { Handler(Looper.getMainLooper()) }
-    private class PendingBgSwipe(val context: Context, val pkg: String, val type: Int, val startedAt: Long)
-    @Volatile
-    private var pendingBgSwipe: PendingBgSwipe? = null
-
-    private val bgSwipePoll = object : Runnable {
-        override fun run() {
-            val p = pendingBgSwipe ?: return
-            val top = topPackage(p.context)
-            if (isForegroundPlayer(p.context, top, p.pkg)) {
-                pendingBgSwipe = null
-                Log.i(TAG, "bg-player ${p.pkg} 已回到前台（top=$top），${BG_SWIPE_SETTLE_MS}ms 后竖滑")
-                MAIN_HANDLER.postDelayed({ doBgSwipe(p) }, BG_SWIPE_SETTLE_MS)
-                return
-            }
-            if (SystemClock.elapsedRealtime() - p.startedAt > BG_LAUNCH_TIMEOUT_MS) {
-                pendingBgSwipe = null
-                Log.w(TAG, "bg-player 拉起 ${p.pkg} 未回到前台（top=$top）")
-                return
-            }
-            MAIN_HANDLER.postDelayed(this, 120L)
-        }
-    }
-
-    private fun doBgSwipe(p: PendingBgSwipe) {
-        val next = p.type == MEDIA_TYPE_NEXT
-        val swiped = WheelKeyAccessibilityService.swipeVertical(next)
-        Log.i(TAG, "bg-launch swipe pkg=${p.pkg} next=$next ok=$swiped")
-        val channel = if (swiped) {
-            "拉起${playerName(p.pkg)}后竖滑·${if (next) "下一首" else "上一首"}"
-        } else {
-            "拉起${playerName(p.pkg)}后竖滑失败"
-        }
-        val direction = if (next) "next" else "previous"
-        Log.i(TAG, "方向盘媒体键 $direction -> $channel")
-        runCatching { AdvancedPrefs.saveSyncStatus(p.context, "方向盘媒体键 $direction · $channel") }
-        synchronized(DEBOUNCE_LOCK) { lastDispatchAt = SystemClock.elapsedRealtime() }
-    }
+    // ---- 后台播放切歌（1.15.24）：不拉起任何 Activity、不切前台 ----
+    // 旧版在「后台无会话」时会 startActivity 把汽水音乐/抖音拉到前台再竖滑 → 用户明确不要切前台。
+    // 现改为完全按 base.apk 的『不启动 Activity』思路：
+    //   1. 直连活动媒体会话（getActiveSessions → MediaController.skipToNext/skipToPrevious）
+    //   2. 直连之前抓到并缓存的 MediaController（抖音按 HOME 后会话掉出活动列表，但 binder 还活着）
+    //   3. base.apk Auxio 分支同款：AudioManager.dispatchMediaKeyEvent(ACTION_DOWN/UP)
+    //      由系统 AudioService 路由给当前媒体键会话（后台在播的播放器），不会改变前台窗口。
+    private val SESSION_LOCK = Any()
+    /** 抓到过的 MediaController（按包名缓存最后一次的活动会话控制器），后台兜底用。 */
+    private val controllerCache = HashMap<String, MediaController>()
 
     // ---- 车机广播入口常量 ----
     const val ACTION_CARPLAY_MEDIA = "com.ts.cockpit.carplay.action.media"
@@ -185,29 +151,12 @@ object MediaKeyDispatcher {
 
     /**
      * 高级页「上一首 / 下一首」按钮专用（用户手动点的测试按钮）。
-     *
-     * 现场问题：点按钮时前台就是本 App 自己，竖滑手势落不到播放器窗口上，
-     * VisiblePackages 里也没有汽水音乐/抖音 → 所有分支落空 → 看起来"按钮无效"。
-     * 这里在常规派发没命中时，把最近在前台的播放器（或已安装的汽水音乐/抖音）拉到前台，
-     * 等它成为前台窗口后再派发一次（与方向盘广播走同一套 channel）。
+     * 1.15.24 起与方向盘广播走完全同一套通道，不再拉起播放器到前台。
      */
     fun dispatchFromUi(context: Context, direction: String): String {
         val app = context.applicationContext
-        val type = typeFor(direction)
         resetDebounce()
-        val first = dispatchTypeChecked(app, type)
-        if (first.first) return first.second
-
-        val player = candidatePlayer(app) ?: return first.second
-        Log.i(TAG, "UI 按钮派发未命中（${first.second}），拉起前台播放器 $player 后重试")
-        if (!launchToFront(app, player)) return first.second
-        val ready = waitForForeground(app, player, 3000L)
-        Log.i(TAG, "UI 按钮派发：$player 回到前台=$ready top=${topPackage(app)}")
-        if (!ready) return "已尝试拉起 $player 但未回到前台"
-        // 等播放器首帧/信息流稳定，否则手势落在启动过渡画面上
-        SystemClock.sleep(350L)
-        val second = dispatchTypeChecked(app, type)
-        return if (second.first) "${second.second}（已切到 ${playerName(player)}）" else second.second
+        return dispatchTypeChecked(app, typeFor(direction)).second
     }
 
     // ======================================================================
@@ -269,43 +218,21 @@ object MediaKeyDispatcher {
             return true to "Auxio 会话"
         }
 
-        // 6) 后台播放的三方播放器（汽水音乐 / 抖音 / 其它）：直连系统「活动媒体会话」切歌
-        //    车机 MediaSessionService 里记着当前媒体键会话（dumpsys media_session:
-        //    "Media button session is com.luna.music/Tag"）。前台的竖滑手势落不到后台窗口上，
-        //    但通过「通知使用权」授权 MediaSessionManager.getActiveSessions(ComponentName)
-        //    拿到的 MediaController 可以直接 transportControls.skipToNext()/skipToPrevious()，
-        //    前台/后台播放（桌面、导航、本 App 在最前）一律有效，且不往系统注入按键事件。
+        // 6) 后台播放的三方播放器（汽水音乐 / 抖音 / 其它）：全程不拉起前台、不切窗口
+        //    6a. 直连系统「活动媒体会话」：通过通知使用权拿到的 MediaController 直接
+        //        transportControls.skipToNext()/skipToPrevious()（前台/后台一律有效，不注入按键）
         skipViaActiveSession(context, type)?.let { return true to it }
 
-        // 7) 后台在播、但已经拿不到 MediaSession 的播放器（实测抖音按 HOME 后仍持有音频焦点、
-        //    AudioTrack=started 继续出声，但它的 MediaSession 已从 MediaSessionService 里消失 →
-        //    上一条会话通道看不到它，竖滑又只对前台窗口有效）：
-        //    此时 AudioManager.isMusicActive()=true 但没有任何在播会话 → 取"最近在前台的播放器"
-        //    （没有记录时退回抖音）把它拉到前台 → 等它成为 top → 竖滑上/下滑切视频。
-        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val musicActive = runCatching { audio?.isMusicActive == true }.getOrDefault(false)
-        // 注意：这台车机的 AudioService 对 isMusicActive() 回报不可靠（播放中 mMusicActiveMs 仍是 0），
-        // 所以再加一条"最近在前台过的播放器"记忆作为触发条件（进程活着期间一直有效）。
-        val lastPlayer = VisiblePackages.lastPlayer()
-        if (musicActive || lastPlayer != null) {
-            val bgAudioPkg = listOfNotNull(lastPlayer, PKG_DOUYIN)
-                .firstOrNull { it in SESSION_PRIORITY && installed(context, it) }
-            if (bgAudioPkg != null) {
-                if (pendingBgSwipe != null) {
-                    Log.d(TAG, "bg-player 已在等待 ${pendingBgSwipe?.pkg} 回前台，本次忽略")
-                    return true to "正在拉起播放器切歌…"
-                }
-                Log.i(TAG, "bg-player no-session pkg=$bgAudioPkg (musicActive=$musicActive lastPlayer=$lastPlayer) -> 拉起前台后竖滑")
-                if (launchToFront(context, bgAudioPkg)) {
-                    // 抖音被 HOME 后在后台，冷启动回前台实测 2.6s~5s（先起 SplashActivity）；异步轮询等它到前台
-                    pendingBgSwipe = PendingBgSwipe(context.applicationContext, bgAudioPkg, type, SystemClock.elapsedRealtime())
-                    MAIN_HANDLER.post(bgSwipePoll)
-                    return true to "拉起${playerName(bgAudioPkg)}后竖滑·${if (type == MEDIA_TYPE_NEXT) "下一首" else "上一首"}"
-                }
-            }
-        }
+        //    6b. 直连缓存的 MediaController：例如抖音按 HOME 后其会话掉出活动列表，
+        //        但 App 进程还在后台放音、binder 会话还活着，直接用之前缓存的 controller 切歌
+        skipViaCachedSession(type)?.let { return true to it }
 
-        // 8) 兜底：显式点名 Auxio 的 MediaButtonReceiver 发 ACTION_MEDIA_BUTTON，DOWN(0)/UP(1) 各一次
+        //    6c. 抄 base.apk Auxio 分支的写法：AudioManager.dispatchMediaKeyEvent(DOWN/UP)，
+        //        由系统 AudioService 按「媒体键会话」路由给后台正在放歌的播放器，
+        //        不 startActivity、不改变当前前台窗口。
+        dispatchSystemMediaKey(context, code)?.let { return true to it }
+
+        // 7) 兜底：显式点名 Auxio 的 MediaButtonReceiver 发 ACTION_MEDIA_BUTTON，DOWN(0)/UP(1) 各一次
         for (action in intArrayOf(0, 1)) {
             runCatching {
                 context.sendBroadcast(
@@ -335,37 +262,117 @@ object MediaKeyDispatcher {
         val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
             ?: return emptyList()
         val listener = ComponentName(context, CarToolsNotificationListener::class.java)
-        msm.getActiveSessions(listener).orEmpty()
+        val list = msm.getActiveSessions(listener).orEmpty()
+        // 缓存 controller：会话之后从活动列表掉下去（如抖音按 HOME）时 6b 还能直连
+        if (list.isNotEmpty()) {
+            synchronized(SESSION_LOCK) {
+                for (c in list) {
+                    val pkg = c.packageName ?: continue
+                    controllerCache[pkg] = c
+                }
+            }
+        }
+        list
     }.onFailure {
         Log.w(TAG, "读取活动媒体会话失败（通知使用权未开启？）：${it.javaClass.simpleName}: ${it.message}")
     }.getOrDefault(emptyList())
 
+    /** 会话状态是否允许接收 skipToNext/skipToPrevious（在播优先，暂停/跳转过渡也算可控）。 */
+    private fun sessionControllable(state: Int?): Boolean = when (state) {
+        null -> false
+        PlaybackState.STATE_PLAYING,
+        PlaybackState.STATE_BUFFERING,
+        PlaybackState.STATE_CONNECTING,
+        PlaybackState.STATE_PAUSED,
+        PlaybackState.STATE_FAST_FORWARDING,
+        PlaybackState.STATE_REWINDING,
+        PlaybackState.STATE_SKIPPING_TO_PREVIOUS,
+        PlaybackState.STATE_SKIPPING_TO_NEXT,
+        PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM,
+        -> true
+        else -> false
+    }
+
+    private fun sessionRank(controller: MediaController): Int {
+        val state = runCatching { controller.playbackState?.state }.getOrNull()
+        val priority = SESSION_PRIORITY.indexOf(controller.packageName).let { if (it < 0) SESSION_PRIORITY.size + 1 else it }
+        val stateRank = if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) 0 else 1
+        return stateRank * 100 + priority
+    }
+
+    private fun skipWithController(controller: MediaController, type: Int, from: String): String? {
+        val pkg = controller.packageName ?: return null
+        val controls = controller.transportControls ?: return null
+        val next = type == MEDIA_TYPE_NEXT
+        val ok = runCatching {
+            if (next) controls.skipToNext() else controls.skipToPrevious()
+            true
+        }.getOrDefault(false)
+        Log.i(TAG, "session skip($from) pkg=$pkg next=$next ok=$ok")
+        return if (ok) "$pkg 直连媒体会话" else null
+    }
+
     /**
-     * 直连「正在播放（state=3）」的活动媒体会话切歌（后台播放也可用）。
-     * 命中返回通道说明；没有可用的在播会话返回 null（继续走后面的兜底分支）。
+     * 6a. 直连活动媒体会话切歌（后台播放也可用，不拉起前台）。
+     * 放宽状态过滤（1.15.24）：原来只认 state=3/6，实测部分播放器后台时上报 PAUSED/CONNECTING/NONE，
+     * 导致掉到「拉起前台」分支；现在白名单包名 + 可控状态都尝试，在播的排最前。
+     * 同时会把 controller 缓存下来供 6b 用。
      */
     private fun skipViaActiveSession(context: Context, type: Int): String? {
-        val playing = activeSessionControllers(context).filter { c ->
-            val st = runCatching { c.playbackState?.state }.getOrNull()
-            st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
-        }
-        if (playing.isEmpty()) return null
-        val ranked = playing.sortedBy { c ->
-            val i = SESSION_PRIORITY.indexOf(c.packageName)
-            if (i < 0) SESSION_PRIORITY.size else i
-        }
-        for (c in ranked) {
-            val pkg = c.packageName ?: continue
-            val controls = c.transportControls ?: continue
-            val next = type == MEDIA_TYPE_NEXT
-            val ok = runCatching {
-                if (next) controls.skipToNext() else controls.skipToPrevious()
-                true
-            }.getOrDefault(false)
-            Log.i(TAG, "active-session skip pkg=$pkg next=$next ok=$ok")
-            if (ok) return "$pkg 直连媒体会话"
+        val controllers = activeSessionControllers(context)
+        if (controllers.isEmpty()) return null
+        val candidates = controllers
+            .filter { c -> c.packageName in SESSION_PRIORITY }
+            .filter { c -> sessionControllable(runCatching { c.playbackState?.state }.getOrNull()) }
+            .sortedBy { c -> sessionRank(c) }
+        for (c in candidates) {
+            skipWithController(c, type, "active")?.let { return it }
         }
         return null
+    }
+
+    /**
+     * 6b. 用缓存的 MediaController 直连（不会启动 Activity）。
+     * 典型场景：抖音在后台放音但会话已掉出 getActiveSessions 列表，其 MediaSession binder 仍活着。
+     */
+    private fun skipViaCachedSession(type: Int): String? {
+        val cached: List<Pair<String, MediaController>> = synchronized(SESSION_LOCK) {
+            controllerCache.entries
+                .filter { it.key in SESSION_PRIORITY }
+                .sortedBy { SESSION_PRIORITY.indexOf(it.key) }
+                .map { it.key to it.value }
+        }
+        for ((pkg, c) in cached) {
+            val state = runCatching { c.playbackState?.state }.getOrNull()
+            if (state == null || state == PlaybackState.STATE_STOPPED || state == PlaybackState.STATE_ERROR) {
+                synchronized(SESSION_LOCK) { controllerCache.remove(pkg) }
+                continue
+            }
+            skipWithController(c, type, "cached")?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * 6c. base.apk 同款：AudioManager.dispatchMediaKeyEvent(DOWN/UP)。
+     * 系统 AudioService 会把它派给当前「媒体键会话」（后台在播的播放器），不启动任何 Activity、不切前台。
+     * 仅在有后台播放迹象时使用，避免没放歌时把系统默认播放器唤起来。
+     */
+    private fun dispatchSystemMediaKey(context: Context, code: Int): String? {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+        val musicActive = runCatching { audio.isMusicActive }.getOrDefault(false)
+        val lastPlayer = VisiblePackages.lastPlayer()
+        val hasCached = synchronized(SESSION_LOCK) { controllerCache.keys.any { it == PKG_LUNA || it == PKG_DOUYIN } }
+        val lastIsBgPlayer = lastPlayer == PKG_LUNA || lastPlayer == PKG_DOUYIN
+        if (!musicActive && !hasCached && !lastIsBgPlayer) return null
+        val ok = runCatching {
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            true
+        }.onFailure { Log.w(TAG, "AudioManager 媒体键派发失败：${it.message}") }.getOrDefault(false)
+        if (!ok) return null
+        Log.i(TAG, "system-media-key dispatch code=$code (musicActive=$musicActive lastPlayer=$lastPlayer cached=$hasCached)")
+        return "系统媒体键会话（后台，不切前台）"
     }
 
     private fun installed(context: Context, packageName: String): Boolean = runCatching {
@@ -388,33 +395,11 @@ object MediaKeyDispatcher {
         else -> false
     }
 
-    /** 高级页按钮兜底用的候选播放器：最近前台播放器 → 汽水音乐 → 抖音 → 网易云。 */
-    private fun candidatePlayer(context: Context): String? {
-        val order = listOfNotNull(VisiblePackages.lastPlayer(), PKG_LUNA, PKG_DOUYIN, PKG_NETEASE_IOT).distinct()
-        return order.firstOrNull { installed(context, it) }
-    }
-
     private fun playerName(pkg: String): String = when (pkg) {
         PKG_LUNA -> "汽水音乐"
         PKG_DOUYIN -> "抖音"
         PKG_NETEASE_IOT -> "网易云"
         else -> pkg
-    }
-
-    private fun launchToFront(context: Context, pkg: String): Boolean = runCatching {
-        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        context.startActivity(intent)
-        true
-    }.onFailure { Log.w(TAG, "拉起 $pkg 失败：${it.message}") }.getOrDefault(false)
-
-    private fun waitForForeground(context: Context, pkg: String, timeoutMs: Long): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (isForegroundPlayer(context, topPackage(context), pkg)) return true
-            SystemClock.sleep(120L)
-        }
-        return isForegroundPlayer(context, topPackage(context), pkg)
     }
 
     private fun isForeground(context: Context, packageName: String): Boolean =
