@@ -47,18 +47,36 @@ class WheelKeyAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // 记录当前前台包名：媒体键派发要靠它判断"是不是汽水音乐的竖滑信息流在放"
-        val pkg = event?.packageName?.toString() ?: return
+        if (event == null) return
+        val pkg = event.packageName?.toString()
         val type = event.eventType
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-            type == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
-            type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        ) {
-            if (pkg != lastTopPackage) {
-                Log.i(TAG, "前台窗口变为 $pkg")
-                lastTopPackage = pkg
-            }
+        // 1:1 照 base.apk InputWatchService.onAccessibilityEvent：
+        //   TYPE_WINDOW_STATE_CHANGED → VisiblePackages.noteTop(pkg) + syncReverse()
+        //   TYPE_WINDOWS_CHANGED(0x400000) → syncReverse()
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            VisiblePackages.noteTop(pkg)
+            syncVisibleWindows()
+        } else if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            syncVisibleWindows()
         }
+        // 现场排查用的前台包名日志（与 VisiblePackages 同源）
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !pkg.isNullOrEmpty() && pkg != lastTopPackage) {
+            Log.i(TAG, "前台窗口变为 $pkg")
+            lastTopPackage = pkg
+        }
+    }
+
+    /**
+     * 1:1 照 base.apk InputWatchService.syncReverse：遍历 AccessibilityService.windows，
+     * 取 displayId==0 的窗口根节点包名 → VisiblePackages.update(list) → noteTop(list.firstOrNull())。
+     */
+    private fun syncVisibleWindows() {
+        val packages = windows.orEmpty().mapNotNull { w ->
+            val displayId = if (android.os.Build.VERSION.SDK_INT >= 30) w.displayId else 0
+            if (displayId != 0) null else w.root?.packageName?.toString()
+        }
+        VisiblePackages.update(packages)
+        VisiblePackages.noteTop(packages.firstOrNull())
     }
 
     override fun onInterrupt() = Unit

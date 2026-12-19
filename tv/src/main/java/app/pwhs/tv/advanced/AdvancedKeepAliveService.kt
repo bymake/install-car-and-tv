@@ -49,7 +49,7 @@ class AdvancedKeepAliveService : Service() {
         super.onCreate()
         createChannel()
         startForegroundCompat(buildNotification("后台保活运行中"))
-        registerWheelReceiver()
+        ensureWheelMediaKeys()
         workerThread = HandlerThread("advanced-keepalive").apply { start() }
         handler = Handler(workerThread.looper)
         scheduleWatchdog()
@@ -63,7 +63,7 @@ class AdvancedKeepAliveService : Service() {
             return START_NOT_STICKY
         }
         startForegroundCompat(buildNotification(lastNotificationText.ifBlank { "后台保活运行中" }))
-        registerWheelReceiver()
+        ensureWheelMediaKeys()
         scheduleWatchdog()
         return START_STICKY
     }
@@ -77,7 +77,23 @@ class AdvancedKeepAliveService : Service() {
     }
 
     /**
-     * 把方向盘媒体键接收器挂到本服务进程上。
+     * 1:1 照 base.apk CarToolsService.ensureWheelMediaKeys：
+     *   开关关掉 → 不注册；
+     *   否则 MediaKeySetup.ensure → NeteasePlayback.ensure → AuxioPlayback.ensure → 动态注册车机媒体键广播接收器。
+     */
+    private fun ensureWheelMediaKeys() {
+        if (!AdvancedPrefs.mediaTakeover(this)) {
+            android.util.Log.i("CarTools", "媒体键接管已关闭，服务不注册按键接收器")
+            return
+        }
+        MediaKeySetup.ensure(this)
+        NeteasePlayback.ensure(this)
+        AuxioPlayback.ensure(this)
+        registerWheelReceiver()
+    }
+
+    /**
+     * 把方向盘媒体键接收器挂到本服务进程上（照 base 用 ContextCompat.registerReceiver + RECEIVER_EXPORTED）。
      *
      * 车机按键发的是隐式广播，清单(manifest)注册的接收器在后台态会被判 Skipped，
      * 只有运行时注册才稳定收到；以前只有 Application.onCreate 里注册，
@@ -85,10 +101,6 @@ class AdvancedKeepAliveService : Service() {
      */
     private fun registerWheelReceiver() {
         if (wheelReceiver != null) return
-        if (!AdvancedPrefs.mediaTakeover(this)) {
-            android.util.Log.i("CarTools", "媒体键接管已关闭，服务不注册按键接收器")
-            return
-        }
         val receiver = WheelMediaReceiver()
         val filter = IntentFilter().apply {
             addAction(MediaKeyDispatcher.ACTION_CARPLAY_MEDIA)
@@ -96,7 +108,12 @@ class AdvancedKeepAliveService : Service() {
             addAction(MediaKeyDispatcher.ACTION_CARPLAY_SIRIKEY)
         }
         runCatching {
-            registerReceiver(receiver, filter)
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                receiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
             wheelReceiver = receiver
             android.util.Log.i("CarTools", "方向盘媒体键接收器已在保活服务中注册")
         }.onFailure {
