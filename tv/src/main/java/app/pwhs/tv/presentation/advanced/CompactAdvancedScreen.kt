@@ -384,7 +384,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         )
                     }
                 }
-                item { SectionTitle(code = "06", title = "方向盘", caption = "媒体键 · 快捷键") }
+                item { SectionTitle(code = "01", title = "方向盘", caption = "媒体键 · 快捷键") }
                 item {
                     SectionCard("媒体键与快捷键") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -487,56 +487,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                     }
                 }
 
-                item { SectionTitle(code = "07", title = "座舱联动", caption = "CabinLink") }
-                item {
-                    SectionCard("车窗与空调") {
-                        SwitchRow("开窗 → 关空调", openWindowCloseAc) {
-                            openWindowCloseAc = it
-                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                        }
-                        SwitchRow("关窗 → 开空调", closeWindowOpenAc) {
-                            closeWindowOpenAc = it
-                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                        }
-                        SwitchRow("开空调 → 关车窗", openAcCloseWindows) {
-                            openAcCloseWindows = it
-                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "保持",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            listOf(0, 10, 15, 20, 30, 45, 60).forEach { sec ->
-                                AdvChip("${sec}s", holdSeconds == sec, {
-                                    holdSeconds = sec
-                                    AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                                })
-                            }
-                        }
-                        Spacer(Modifier.height(7.dp))
-                        AdvButton("保存座舱配置", {
-                            runAction("保存座舱配置") {
-                                val body = JSONObject()
-                                    .put("open_window_close_ac", openWindowCloseAc)
-                                    .put("close_window_open_ac", closeWindowOpenAc)
-                                    .put("open_ac_close_windows", openAcCloseWindows)
-                                    .put("hold_seconds", holdSeconds)
-                                val res = api().putCabinConfig(body)
-                                CarToolsExecutor.execute(context, res)
-                                "座舱配置已保存并下发本地"
-                            }
-                        }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-
-                item { SectionTitle(code = "09", title = "座椅加热联动", caption = "温度 · 转速") }
+                item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度 · 转速") }
                 item {
                     SectionCard("联动规则") {
                         Row(
@@ -698,6 +649,55 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                 }
                             }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+
+                item { SectionTitle(code = "03", title = "座舱联动", caption = "CabinLink") }
+                item {
+                    SectionCard("车窗与空调") {
+                        SwitchRow("开窗 → 关空调", openWindowCloseAc) {
+                            openWindowCloseAc = it
+                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                        }
+                        SwitchRow("关窗 → 开空调", closeWindowOpenAc) {
+                            closeWindowOpenAc = it
+                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                        }
+                        SwitchRow("开空调 → 关车窗", openAcCloseWindows) {
+                            openAcCloseWindows = it
+                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "保持",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            listOf(0, 10, 15, 20, 30, 45, 60).forEach { sec ->
+                                AdvChip("${sec}s", holdSeconds == sec, {
+                                    holdSeconds = sec
+                                    AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                                })
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        AdvButton("保存座舱配置", {
+                            runAction("保存座舱配置") {
+                                val body = JSONObject()
+                                    .put("open_window_close_ac", openWindowCloseAc)
+                                    .put("close_window_open_ac", closeWindowOpenAc)
+                                    .put("open_ac_close_windows", openAcCloseWindows)
+                                    .put("hold_seconds", holdSeconds)
+                                val res = api().putCabinConfig(body)
+                                CarToolsExecutor.execute(context, res)
+                                "座舱配置已保存并下发本地"
+                            }
+                        }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
                     }
                 }
 
