@@ -34,7 +34,7 @@ from urllib.parse import urlparse
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = os.path.join(BASE_DIR, "config.json")
 CONFIG_PATH = DEFAULT_CONFIG
-ALL_FEATURES = ["wheel_media", "wheel_shortcut", "cabin_link", "seat_heat"]
+ALL_FEATURES = ["wheel_media", "wheel_shortcut", "seat_heat"]
 
 # ---------------------------------------------------------------------------
 # 配置
@@ -105,15 +105,6 @@ def _default_wheel_config():
     }
 
 
-def _default_cabin_config():
-    return {
-        "open_window_close_ac": True,
-        "close_window_open_ac": True,
-        "open_ac_close_windows": True,
-        "hold_seconds": 30,
-    }
-
-
 def _default_seat_config():
     return {
         "engine_heat_enabled": False,
@@ -124,7 +115,6 @@ def _default_seat_config():
 def _default_configs():
     return {
         "wheel": _default_wheel_config(),
-        "cabin": _default_cabin_config(),
         "seat_heat": _default_seat_config(),
     }
 
@@ -178,7 +168,7 @@ def _load_state_locked():
             configs = saved.get("configs")
             if isinstance(configs, dict):
                 defaults = _default_configs()
-                for section in ("wheel", "cabin", "seat_heat"):
+                for section in ("wheel", "seat_heat"):
                     if isinstance(configs.get(section), dict):
                         state["configs"][section] = _merge_defaults(defaults[section], configs[section])
             device = saved.get("device")
@@ -264,15 +254,6 @@ def wheel_prefs(cfg):
     }
 
 
-def cabin_prefs(cfg):
-    return {
-        "cabin_open_window_close_ac": bool(cfg.get("open_window_close_ac", True)),
-        "cabin_close_window_open_ac": bool(cfg.get("close_window_open_ac", True)),
-        "cabin_open_ac_close_windows": bool(cfg.get("open_ac_close_windows", True)),
-        "cabin_link_hold_seconds": int(cfg.get("hold_seconds", 30)),
-    }
-
-
 def seat_prefs(cfg):
     return {
         "engine_heat_seat_enabled": bool(cfg.get("engine_heat_enabled", False)),
@@ -284,7 +265,6 @@ def all_prefs(state):
     configs = state["configs"]
     out = {}
     out.update(wheel_prefs(configs["wheel"]))
-    out.update(cabin_prefs(configs["cabin"]))
     out.update(seat_prefs(configs["seat_heat"]))
     return out
 
@@ -293,7 +273,6 @@ def features_summary(state):
     configs = state["configs"]
     return {
         "wheel": dict(configs["wheel"]),
-        "cabin": dict(configs["cabin"]),
         "seat_heat": dict(configs["seat_heat"]),
     }
 
@@ -379,7 +358,6 @@ def normalize_target(value):
 
 WHEEL_MEDIA_TYPE = {"next": 3, "previous": 4}
 SHORTCUT_KEYS = {188: "wechat", 189: "custom"}
-CABIN_HOLD_ALLOWED = {0, 10, 15, 20, 30, 45, 60}
 
 
 class ApiError(Exception):
@@ -660,44 +638,6 @@ class Handler(BaseHTTPRequestHandler):
                 if "custom_target" in updates:
                     changed_pref_keys.append("wheel_custom_target")
                 pref_updates = {k: full_prefs[k] for k in changed_pref_keys}
-                action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": False}
-                self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
-                return
-
-            # ---- 功能 7：座舱联动 CabinLink ----
-            if method == "GET" and path == "/api/cabin/config":
-                self._send(200, config_payload(get_state()))
-                return
-
-            if method == "PUT" and path == "/api/cabin/config":
-                self._require_feature(claims, "cabin_link")
-                body = self._read_json()
-                updates = {}
-                for key in ("open_window_close_ac", "close_window_open_ac", "open_ac_close_windows"):
-                    if key in body:
-                        updates[key] = bool(body[key])
-                if "hold_seconds" in body:
-                    hold = body["hold_seconds"]
-                    if not isinstance(hold, int) or hold not in CABIN_HOLD_ALLOWED:
-                        raise ApiError(400, "hold_seconds 只允许 0/10/15/20/30/45/60")
-                    updates["hold_seconds"] = hold
-                if not updates:
-                    raise ApiError(400, "没有可更新的字段")
-
-                def mutate(state):
-                    state["configs"]["cabin"].update(updates)
-
-                new_state = update_state(mutate)
-                full_prefs = cabin_prefs(new_state["configs"]["cabin"])
-                pref_updates = {}
-                if "open_window_close_ac" in updates:
-                    pref_updates["cabin_open_window_close_ac"] = full_prefs["cabin_open_window_close_ac"]
-                if "close_window_open_ac" in updates:
-                    pref_updates["cabin_close_window_open_ac"] = full_prefs["cabin_close_window_open_ac"]
-                if "open_ac_close_windows" in updates:
-                    pref_updates["cabin_open_ac_close_windows"] = full_prefs["cabin_open_ac_close_windows"]
-                if "hold_seconds" in updates:
-                    pref_updates["cabin_link_hold_seconds"] = full_prefs["cabin_link_hold_seconds"]
                 action = {"type": "apply_prefs", "updates": pref_updates, "restart_required": False}
                 self._send(200, config_payload(new_state, updated=list(updates.keys()), action=action))
                 return

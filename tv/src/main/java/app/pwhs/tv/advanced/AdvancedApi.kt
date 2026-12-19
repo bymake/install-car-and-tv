@@ -84,8 +84,6 @@ class AdvancedApi(val baseUrl: String, private val token: String? = null) {
 
     fun putWheelConfig(body: JSONObject): JSONObject = put("/api/wheel/config", body)
 
-    fun putCabinConfig(body: JSONObject): JSONObject = put("/api/cabin/config", body)
-
     fun putSeatHeatConfig(body: JSONObject): JSONObject = put("/api/seat-heat/config", body)
 
     fun seatHeatLink(): JSONObject = get("/api/seat-heat/link")

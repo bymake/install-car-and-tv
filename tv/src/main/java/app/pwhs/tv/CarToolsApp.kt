@@ -24,15 +24,26 @@ import app.pwhs.tv.advanced.WheelMediaReceiver
  *  我们自己那条 manifest receiver 显示 Skipped）。运行时注册的接收器不受此限制，
  * 所以这里在 Application 里常驻注册一份，清单里那份保留作兜底。
  */
-class CarToolsApp : Application() {
+class CarToolsApp : io.github.gcbond.openhc.OpenHcApp() {
 
     private var wheelReceiver: BroadcastReceiver? = null
     private var probeReceiver: BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
+        // 进程启动时尝试补回无障碍按键通道（已授权 WRITE_SECURE_SETTINGS 时车机重启后自动恢复）
+        runCatching {
+            app.pwhs.tv.advanced.WheelKeyAccessibilityService.ensureEnabled(this)
+        }.onFailure { Log.w(TAG, "无障碍按键通道自动恢复失败：${it.javaClass.simpleName}: ${it.message}") }
+        // 照 base.apk CabinInput：常驻读车机日志 onButtonClick: 188/189（物理 189 键的另一条采集通道）
+        runCatching { app.pwhs.tv.advanced.CabinLogWatcher.start(this) }
+            .onFailure { Log.w(TAG, "车机日志按键监听启动失败：${it.javaClass.simpleName}: ${it.message}") }
         registerWheelMediaReceiver()
         registerProbeReceiver()
+        registerUsbDiagReceiver()
+        app.pwhs.tv.advanced.HiCarBridge.logUsbDevices(this, "启动")
+        runCatching { app.pwhs.tv.advanced.HiCarBridge.ensureOpenHcDefaults(this) }
+            .onFailure { Log.w(TAG, "HiCar 默认配置初始化失败：${it.javaClass.simpleName}: ${it.message}") }
         // 进程一旦起来就把保活服务顶上：这样车机重启后只要有任何一次进程唤醒，
         // 方向盘媒体键接收器就能重新注册上（不再依赖用户手动打开 APP）。
         runCatching {
@@ -79,6 +90,38 @@ class CarToolsApp : Application() {
         }.onFailure {
             Log.w(TAG, "注册探针广播失败：${it.javaClass.simpleName}: ${it.message}")
         }
+    }
+
+    private fun registerUsbDiagReceiver() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val action = intent?.action ?: return
+                @Suppress("DEPRECATION")
+                val device = intent.getParcelableExtra<android.hardware.usb.UsbDevice>(
+                    android.hardware.usb.UsbManager.EXTRA_DEVICE,
+                )
+                val what = if (device != null) {
+                    "${device.deviceName} " +
+                        io.github.gcbond.openhc.platform.usb.UsbDescriber.summary(device) +
+                        " mode=${io.github.gcbond.openhc.platform.usb.UsbDescriber.phoneMode(device)}"
+                } else {
+                    "无设备附加信息"
+                }
+                Log.i(TAG, "收到 $action：$what")
+                app.pwhs.tv.advanced.HiCarBridge.logUsbDevices(this@CarToolsApp, action)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(receiver, filter)
+            }
+        }.onFailure { Log.w(TAG, "注册 USB 诊断接收器失败：${it.javaClass.simpleName}: ${it.message}") }
     }
 
     private fun registerWheelMediaReceiver() {

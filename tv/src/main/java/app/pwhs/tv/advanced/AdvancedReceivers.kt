@@ -13,6 +13,15 @@ class AdvancedBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action !in BOOT_ACTIONS) return
+        // 03 自启动：仅在真正的开机事件里启动选定应用，应用升级后不抢前台
+        if (action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+            runCatching { HiCarBridge.prepareBootEnvironment(context) }
+                .onFailure { android.util.Log.w("CarTools", "开机持久化处理失败：${it.javaClass.simpleName}: ${it.message}") }
+            runCatching {
+                val msg = WheelCustomApp.triggerAutoStart(context, "boot")
+                AdvancedPrefs.saveSyncStatus(context, msg)
+            }
+        }
         if (AdvancedPrefs.keepAliveNeeded(context)) {
             AdvancedKeepAliveService.start(context)
         }

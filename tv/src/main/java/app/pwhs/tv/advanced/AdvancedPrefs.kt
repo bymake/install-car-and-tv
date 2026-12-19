@@ -1,6 +1,8 @@
 package app.pwhs.tv.advanced
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 第 1 层持久化：高级页的全部配置（API 地址、登录态、各功能开关/目标/档位）都落盘到
@@ -70,7 +72,15 @@ object AdvancedPrefs {
      * 只有进程活着才收得到。所以「接管媒体键」本身也必须把服务顶起来，
      * 否则车机重启后没人注册接收器，方向盘按键就彻底失效。
      */
-    fun keepAliveNeeded(ctx: Context): Boolean = backgroundEnabled(ctx) || mediaTakeover(ctx)
+    fun keepAliveNeeded(ctx: Context): Boolean =
+        backgroundEnabled(ctx) || mediaTakeover(ctx) || engineHeatEnabled(ctx) || hiCarEnabled(ctx)
+
+    // ---- HiCar（内置 OpenHC）：高级页 SYS 后台保活下的滑动开关 ----
+    fun hiCarEnabled(ctx: Context): Boolean = sp(ctx).getBoolean("hi_car_enabled", false)
+
+    fun setHiCarEnabled(ctx: Context, enabled: Boolean) {
+        sp(ctx).edit().putBoolean("hi_car_enabled", enabled).commit()
+    }
 
     // ---- 功能 6：方向盘 ----
     fun mediaTakeover(ctx: Context): Boolean = sp(ctx).getBoolean("media_takeover", true)
@@ -79,6 +89,15 @@ object AdvancedPrefs {
     fun wechatTarget(ctx: Context): String = sp(ctx).getString("wechat_target", "wechat").orEmpty()
     fun customForwardEnabled(ctx: Context): Boolean = sp(ctx).getBoolean("custom_forward_enabled", false)
     fun customTarget(ctx: Context): String = sp(ctx).getString("custom_target", "seat_heat").orEmpty()
+    fun customAppPackage(ctx: Context): String = sp(ctx).getString("custom_app_package", "").orEmpty()
+    fun customAppLabel(ctx: Context): String = sp(ctx).getString("custom_app_label", "").orEmpty()
+
+    fun saveCustomApp(ctx: Context, packageName: String, label: String) {
+        sp(ctx).edit()
+            .putString("custom_app_package", packageName)
+            .putString("custom_app_label", label)
+            .commit()
+    }
 
     fun saveWheel(
         ctx: Context,
@@ -96,27 +115,6 @@ object AdvancedPrefs {
             .putString("wechat_target", wechatTarget)
             .putBoolean("custom_forward_enabled", customForwardEnabled)
             .putString("custom_target", customTarget)
-            .commit()
-    }
-
-    // ---- 功能 7：座舱联动 ----
-    fun cabinOpenWindowCloseAc(ctx: Context): Boolean = sp(ctx).getBoolean("cabin_open_window_close_ac", true)
-    fun cabinCloseWindowOpenAc(ctx: Context): Boolean = sp(ctx).getBoolean("cabin_close_window_open_ac", true)
-    fun cabinOpenAcCloseWindows(ctx: Context): Boolean = sp(ctx).getBoolean("cabin_open_ac_close_windows", true)
-    fun cabinHoldSeconds(ctx: Context): Int = sp(ctx).getInt("cabin_hold_seconds", 30)
-
-    fun saveCabin(
-        ctx: Context,
-        openWindowCloseAc: Boolean,
-        closeWindowOpenAc: Boolean,
-        openAcCloseWindows: Boolean,
-        holdSeconds: Int,
-    ) {
-        sp(ctx).edit()
-            .putBoolean("cabin_open_window_close_ac", openWindowCloseAc)
-            .putBoolean("cabin_close_window_open_ac", closeWindowOpenAc)
-            .putBoolean("cabin_open_ac_close_windows", openAcCloseWindows)
-            .putInt("cabin_hold_seconds", holdSeconds)
             .commit()
     }
 
@@ -147,40 +145,50 @@ object AdvancedPrefs {
         sp(ctx).edit().putFloat("last_outside_temp", temp).commit()
     }
 
-    /**
-     * 座椅加热联动「变量等式」规则：
-     *   室外温度 < temp（°C）且开关开启 → 车机通电后开启座椅加热 level 挡。
-     * 目前只做本地存储与前端编辑，车机侧执行（读温度/VHAL 下发挡位）后续接。
-     */
-    class SeatHeatRule(val temp: String = "", val level: Int = 1, val enabled: Boolean = true)
+    // ---- 功能 03：自启动（可添加多行，每行：选择应用 + 应用名称 + 滑动开关 + 删除） ----
+    data class AutoStartRule(
+        val packageName: String,
+        val label: String,
+        val enabled: Boolean,
+    )
 
-    fun seatHeatRules(ctx: Context): List<SeatHeatRule> {
-        val raw = sp(ctx).getString("seat_heat_rules", "").orEmpty()
-        if (raw.isBlank()) return emptyList()
-        return runCatching {
-            val arr = org.json.JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.optJSONObject(i) ?: return@map SeatHeatRule()
-                SeatHeatRule(
-                    temp = o.optString("temp", ""),
-                    level = o.optInt("level", 1).coerceIn(1, 3),
-                    enabled = o.optBoolean("enabled", true),
-                )
-            }
-        }.getOrDefault(emptyList())
+    fun autoStartRules(ctx: Context): List<AutoStartRule> {
+        val raw = sp(ctx).getString("auto_start_rules", "").orEmpty()
+        if (raw.isNotBlank()) {
+            return runCatching {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val pkg = o.optString("package").trim()
+                    val label = o.optString("label").trim()
+                    AutoStartRule(
+                        packageName = pkg,
+                        label = label,
+                        enabled = o.optBoolean("enabled", true),
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+        // 兼容旧版单条自启动配置
+        val legacyPkg = sp(ctx).getString("auto_start_package", "").orEmpty().trim()
+        if (legacyPkg.isNotBlank() && sp(ctx).getBoolean("auto_start_enabled", false)) {
+            val label = sp(ctx).getString("auto_start_label", "").orEmpty()
+            return listOf(AutoStartRule(legacyPkg, label.ifBlank { legacyPkg }, true))
+        }
+        return emptyList()
     }
 
-    fun saveSeatHeatRules(ctx: Context, rules: List<SeatHeatRule>) {
-        val arr = org.json.JSONArray()
-        rules.forEach { r ->
+    fun saveAutoStartRules(ctx: Context, rules: List<AutoStartRule>) {
+        val arr = JSONArray()
+        rules.forEach { rule ->
             arr.put(
-                org.json.JSONObject()
-                    .put("temp", r.temp)
-                    .put("level", r.level)
-                    .put("enabled", r.enabled),
+                JSONObject()
+                    .put("package", rule.packageName)
+                    .put("label", rule.label)
+                    .put("enabled", rule.enabled),
             )
         }
-        sp(ctx).edit().putString("seat_heat_rules", arr.toString()).commit()
+        sp(ctx).edit().putString("auto_start_rules", arr.toString()).commit()
     }
 
     // ---- 后台服务状态 ----

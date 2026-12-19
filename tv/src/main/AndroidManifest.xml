@@ -29,6 +29,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 车机重启/更新后自动把本应用的无障碍按键通道补回启用列表（adb pm grant 一次即可） -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <!-- 照 base.apk CabinInput：读取车机系统日志 onButtonClick: 188/189 获取方向盘键值（adb pm grant 一次） -->
+    <uses-permission android:name="android.permission.READ_LOGS" />
+    <!-- 读取 dumpsys bluetooth_manager 中的车机蓝牙地址（本车机 Settings.Secure 对普通应用不可读；adb pm grant 一次） -->
+    <uses-permission android:name="android.permission.DUMP" />
 
     <!-- 车况直读（本机这三项均为 normal 级，清单声明即授予，无需运行时申请）。
          CAR_EXTERIOR_ENVIRONMENT -> ENV_OUTSIDE_TEMPERATURE(0x11600703) 车外温度

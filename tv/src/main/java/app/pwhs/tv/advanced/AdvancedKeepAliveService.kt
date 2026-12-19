@@ -56,6 +56,7 @@ class AdvancedKeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        runCatching { WheelKeyAccessibilityService.ensureEnabled(this) }
         createChannel()
         startForegroundCompat(buildNotification("后台保活运行中"))
         ensureWheelMediaKeys()
@@ -156,36 +157,21 @@ class AdvancedKeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun syncOnce() {
-        // 先直读车况并落本地：即使云端连不上，高级页也能显示车机真实温度/转速
-        runCatching {
+        // 全部本地实现：直读车况并落本地，不再调用 webapi / 不再依赖登录态
+        val status = runCatching {
             val temp = CarSignals.readOutsideTemperatureSignal(this)
-            temp.value?.let { AdvancedPrefs.saveOutsideTemp(this, it) }
-            CarSignals.readEngineRpmSignal(this)
-        }.onFailure { android.util.Log.w("CarTools", "车况直读失败：${it.message}") }
-
-        val base = AdvancedPrefs.baseUrl(this)
-        val token = AdvancedPrefs.token(this)
-        try {
-            // 先查询云端登录开关：关闭时免登录，直接用空 token 拉取状态
-            val policy = AdvancedApi(base, null).authPolicy()
-            val loginRequired = policy.optBoolean("login_required", true)
-            if (loginRequired && token.isBlank()) {
-                updateStatus("未登录，等待高级页配置")
-                return
-            }
-            val api = AdvancedApi(base, if (loginRequired) token else "")
-            val me = api.me()
-            val device = api.deviceStatus().optJSONObject("device")
-            val model = device?.optString("model").orEmpty()
-            val state = device?.optString("state").orEmpty().ifBlank { "unknown" }
-            val status = "已连接 · ${model.ifBlank { state }}"
-            AdvancedPrefs.saveSyncStatus(this, status)
-            updateStatus("后台保活 · ${me.optString("username", "")} · $status")
-        } catch (e: Exception) {
-            val msg = e.message ?: "连接失败"
-            AdvancedPrefs.saveSyncStatus(this, "连接失败：$msg")
-            updateStatus("后台保活 · 连接失败：$msg")
+            val tempValue = temp.value
+            tempValue?.let { AdvancedPrefs.saveOutsideTemp(this, it) }
+            val rpm = CarSignals.readEngineRpmSignal(this).value
+            val tempText = tempValue?.let { "${it}°C" } ?: "--"
+            val rpmText = rpm?.let { "${it.toInt()} rpm" } ?: "--"
+            "本地运行 · 温度 $tempText · 转速 $rpmText"
+        }.getOrElse { err ->
+            android.util.Log.w("CarTools", "车况直读失败：${err.javaClass.simpleName}: ${err.message}")
+            "本地运行 · 车况读取失败"
         }
+        AdvancedPrefs.saveSyncStatus(this, status)
+        updateStatus("后台保活 · ${status}")
     }
 
     private fun updateStatus(text: String) {

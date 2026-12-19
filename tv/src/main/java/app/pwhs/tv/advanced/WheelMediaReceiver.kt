@@ -36,6 +36,12 @@ class WheelMediaReceiver : BroadcastReceiver() {
                     "收到 sirikey 广播：carplay_sirikey_type=$type extras=${intent.extras}",
                 )
                 AdvancedPrefs.saveSyncStatus(context, "自定义键 sirikey type=$type")
+                // 车机把自定义键以广播形式发过来时也按 189 映射处理（type 189 = 自定义键）
+                if (type == 189) {
+                    val msg = WheelCustomApp.triggerCustomKey(context, "sirikey-broadcast")
+                    Log.i("CarTools", msg)
+                    AdvancedPrefs.saveSyncStatus(context, msg)
+                }
             }
             else -> return
         }
@@ -47,17 +53,36 @@ class WheelMediaReceiver : BroadcastReceiver() {
             Log.d("CarTools", "忽略未知 carplay_media_type=$mediaType")
             return
         }
-        if (!isEnabled(context)) {
-            Log.d("CarTools", "媒体键接管已关闭，忽略 direction=$direction")
-            return
+        val hiCarKeyCode = when (direction) {
+            "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> -1
         }
-
         val pending = goAsync()
         try {
-            MediaKeyDispatcher.dispatchAsync(context, direction) { channel ->
-                Log.i("CarTools", "方向盘媒体键 $direction -> $channel")
-                AdvancedPrefs.saveSyncStatus(context, "方向盘媒体键 $direction · $channel")
-                pending.finish()
+            // HiCar 开着且 OpenHC 已和手机协商好按键：合成 KeyEvent 转给 HiCar 手机；否则走本地媒体切换
+            HiCarBridge.forwardMediaKeyAsync(context, hiCarKeyCode) { handledByHiCar ->
+                if (handledByHiCar) {
+                    Log.i("CarTools", "方向盘媒体键 $direction -> HiCar")
+                    AdvancedPrefs.saveSyncStatus(context, "方向盘媒体键 $direction · HiCar")
+                    pending.finish()
+                    return@forwardMediaKeyAsync
+                }
+                if (!isEnabled(context)) {
+                    Log.d("CarTools", "媒体键接管已关闭，忽略 direction=$direction")
+                    pending.finish()
+                    return@forwardMediaKeyAsync
+                }
+                try {
+                    MediaKeyDispatcher.dispatchAsync(context, direction) { channel ->
+                        Log.i("CarTools", "方向盘媒体键 $direction -> $channel")
+                        AdvancedPrefs.saveSyncStatus(context, "方向盘媒体键 $direction · $channel")
+                        pending.finish()
+                    }
+                } catch (e: Exception) {
+                    Log.w("CarTools", "方向盘媒体键 $direction 处理失败：${e.message}")
+                    pending.finish()
+                }
             }
         } catch (e: Exception) {
             Log.w("CarTools", "方向盘媒体键 $direction 处理失败：${e.message}")

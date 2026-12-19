@@ -163,7 +163,8 @@ object VisteonHvac {
             reply.readException()
             val ret = reply.readInt()
             Log.i(TAG, "setSeatHeatVentLevel(zone=$zone, wire=$level) -> ret=$ret")
-            ret == 0
+            // Visteon SDK 返回 2000 表示成功（0 也兼容），不能只看 0
+            ret == 0 || ret == 2000
         } catch (t: Throwable) {
             Log.w(TAG, "setSeatHeatVentLevel 失败：${t.javaClass.simpleName}: ${t.message}")
             false

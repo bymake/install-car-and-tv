@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -63,17 +65,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import app.pwhs.tv.advanced.AdvancedApi
 import app.pwhs.tv.advanced.AdvancedKeepAliveService
 import app.pwhs.tv.advanced.AdvancedPrefs
 import app.pwhs.tv.advanced.CarSignals
-import app.pwhs.tv.advanced.CarToolsExecutor
 import app.pwhs.tv.advanced.MediaKeyDispatcher
-import app.pwhs.tv.advanced.SeatHeat
+import app.pwhs.tv.advanced.WheelCustomApp
 import app.pwhs.tv.advanced.WheelKeyAccessibilityService
 import app.pwhs.tv.ui.components.AppleButtonSurface
 import app.pwhs.tv.ui.components.CompactPageHeader
@@ -82,7 +83,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 /**
  * 竖屏「高级」页：本地 WebAPI 控制面板。
@@ -90,10 +90,8 @@ import org.json.JSONObject
  * - 功能 6/7/9 控制入口，全部走本地 WebAPI
  * - 后台保活开关：前台服务 + 看门狗 + 开机自启
  */
-/** 一次刷新里从车机 VHAL 直读到的车况 + 云端联动配置。 */
+/** 一次刷新里从车机 VHAL 直读到的本地车况（全部本地实现，不再走 webapi）。 */
 private data class LocalSignals(
-    val link: JSONObject,
-    val devName: String,
     val temp: CarSignals.Signal,
     val rpm: CarSignals.Signal,
 )
@@ -104,63 +102,58 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var loggedIn by remember { mutableStateOf(AdvancedPrefs.isLoggedIn(context)) }
-    // 云端登录开关策略：null=首次正在查询，true=需要登录，false=免登录直接进入功能区
-    var loginRequired by remember { mutableStateOf(AdvancedPrefs.cachedLoginRequired(context)) }
-    // 策略请求是否已返回；未返回前先不渲染登录页/功能区，避免关开关时闪现登录框
-    var policyReady by remember { mutableStateOf(false) }
-    var baseUrl by remember { mutableStateOf(AdvancedPrefs.baseUrl(context)) }
-    var username by remember { mutableStateOf(AdvancedPrefs.username(context).ifBlank { "admin" }) }
-    var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var statusLine by remember { mutableStateOf("") }
 
-    // 功能 6
+    // 功能 01：方向盘
     var mediaTakeover by remember { mutableStateOf(AdvancedPrefs.mediaTakeover(context)) }
     var keyChannelOn by remember { mutableStateOf(WheelKeyAccessibilityService.isEnabled(context)) }
     val forwardEnabled by remember { mutableStateOf(AdvancedPrefs.forwardEnabled(context)) }
     var customForwardEnabled by remember { mutableStateOf(AdvancedPrefs.customForwardEnabled(context)) }
     var customTarget by remember { mutableStateOf(AdvancedPrefs.customTarget(context)) }
+    var customAppPackage by remember { mutableStateOf(WheelCustomApp.selectedPackage(context)) }
+    var customAppLabel by remember {
+        mutableStateOf(
+            AdvancedPrefs.customAppLabel(context).ifBlank {
+                WheelCustomApp.labelForPackage(context, customAppPackage)
+            },
+        )
+    }
+    // 应用选择弹窗：null=关闭，"custom"=*键映射，"autostart"=自启动
+    var pickerMode by remember { mutableStateOf<String?>(null) }
+    var userApps by remember { mutableStateOf<List<WheelCustomApp.AppEntry>>(emptyList()) }
+    var userAppsLoaded by remember { mutableStateOf(false) }
 
-    // 功能 7
-    var openWindowCloseAc by remember { mutableStateOf(AdvancedPrefs.cabinOpenWindowCloseAc(context)) }
-    var closeWindowOpenAc by remember { mutableStateOf(AdvancedPrefs.cabinCloseWindowOpenAc(context)) }
-    var openAcCloseWindows by remember { mutableStateOf(AdvancedPrefs.cabinOpenAcCloseWindows(context)) }
-    var holdSeconds by remember { mutableStateOf(AdvancedPrefs.cabinHoldSeconds(context)) }
-
-    // 功能 9：座椅加热联动 —— 当前只展示车况 + 编辑「变量等式」规则（本地持久化）
+    // 功能 02：座椅加热 —— 转速≥400 保持 5 秒自动开启座椅加热（1/2/3 档），滑动开关控制执行
     var outsideTempText by remember { mutableStateOf("--") }
     var engineRpmText by remember { mutableStateOf("--") }
-    var seatRules by remember { mutableStateOf(AdvancedPrefs.seatHeatRules(context)) }
-    fun persistSeatRules(newRules: List<AdvancedPrefs.SeatHeatRule>) {
-        seatRules = newRules
-        AdvancedPrefs.saveSeatHeatRules(context, newRules)
+    var engineHeatEnabled by remember { mutableStateOf(AdvancedPrefs.engineHeatEnabled(context)) }
+    var engineHeatLevel by remember { mutableStateOf(AdvancedPrefs.engineHeatLevel(context).coerceIn(1, 3)) }
+    fun persistSeatLink() {
+        AdvancedPrefs.saveSeat(
+            context,
+            engineHeatEnabled,
+            engineHeatLevel,
+            AdvancedPrefs.tempLinkEnabled(context),
+            AdvancedPrefs.tempThreshold(context),
+        )
+    }
+
+    // 功能 03：自启动（可添加多行；每行：选择应用 / 应用名称 / 滑动开关 / 删除）
+    var autoStartRules by remember { mutableStateOf(AdvancedPrefs.autoStartRules(context)) }
+    var autoPickerIndex by remember { mutableStateOf(-1) }
+    fun persistAutoStart() {
+        AdvancedPrefs.saveAutoStartRules(context, autoStartRules)
     }
 
     // 后台保活
     var backgroundEnabled by remember { mutableStateOf(AdvancedPrefs.backgroundEnabled(context)) }
+    // HiCar（内置 OpenHC）：后台保活下方的滑动开关
+    var hiCarEnabled by remember { mutableStateOf(AdvancedPrefs.hiCarEnabled(context)) }
     var syncStatus by remember { mutableStateOf(AdvancedPrefs.lastSyncStatus(context)) }
 
-    fun api(): AdvancedApi = AdvancedApi(
-        AdvancedPrefs.baseUrl(context),
-        if (loginRequired == false) "" else AdvancedPrefs.token(context),
-    )
-
-    fun isConnectionError(raw: String): Boolean =
-        raw.contains("Failed to connect", ignoreCase = true) ||
-            raw.contains("timed out", ignoreCase = true) ||
-            raw.contains("Unable to resolve", ignoreCase = true) ||
-            raw.contains("无法连接")
-
-    fun friendlyError(err: Throwable?): String {
-        val raw = err?.message.orEmpty()
-        return when {
-            raw.contains("用户名或密码") || raw.contains("用户名或密码错误") -> "用户名或密码错误"
-            isConnectionError(raw) -> "无法连接 API 服务，请确认电脑端 server.py 正在运行且网络可达"
-            else -> raw.ifBlank { err?.javaClass?.simpleName ?: "未知错误" }
-        }
-    }
+    fun friendlyError(err: Throwable?): String =
+        err?.message.orEmpty().ifBlank { err?.javaClass?.simpleName ?: "未知错误" }
 
     fun persistWheel() {
         AdvancedPrefs.saveWheel(
@@ -182,83 +175,44 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    fun applyLinkJson(json: JSONObject?) {
-        val link = json?.optJSONObject("seat_heat_link") ?: return
-        val temp = link.opt("outside_temperature")
-        outsideTempText = if (temp == null || temp == JSONObject.NULL) "--" else "${temp}°C"
-        (temp as? Number)?.let { AdvancedPrefs.saveOutsideTemp(context, it.toFloat()) }
+    fun formatRpm(signal: CarSignals.Signal): String = when {
+        signal.value == null -> "未上报"
+        signal.isLive -> "${signal.value.toInt()} rpm"
+        else -> "${signal.value.toInt()} rpm（静态）"
     }
 
+    /** 全部本地读取车况，不再请求任何 webapi / 登录接口。 */
     fun refreshStatus() {
         if (busy) return
         scope.launch {
             busy = true
-            statusLine = "正在同步…"
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    // 车机直读车况（VHAL: 车外温度 0x11600703 / 转速 0x11600305）
                     val localTemp = CarSignals.readOutsideTemperatureSignal(context)
                     val localRpm = CarSignals.readEngineRpmSignal(context)
-                    val api = api()
-                    // 远程 API 不接触车机：设备状态由本 APK 探测后上报；上报失败不影响配置拉取
-                    runCatching { api.reportDeviceStatus(CarToolsExecutor.deviceStatus(context)) }
-                        .onFailure { android.util.Log.w("CarTools", "reportDeviceStatus failed", it) }
-                    val link = api.seatHeatLink()
-                    val device = api.deviceStatus().optJSONObject("device")
-                    val devName = device?.optString("model").orEmpty()
-                        .ifBlank { device?.optString("state").orEmpty() }
-                    LocalSignals(link, devName, localTemp, localRpm)
+                    LocalSignals(localTemp, localRpm)
                 }
             }
             busy = false
             val err = result.exceptionOrNull()
             if (err != null) {
-                statusLine = "连接异常"
-                message = "刷新失败：${friendlyError(err)}"
+                message = "读取车况失败：${friendlyError(err)}"
             } else {
                 val signals = result.getOrThrow()
-                applyLinkJson(signals.link)
-                // 车机直读优先：读到就显示实车温度，读不到才退回云端值
                 val tempValue = signals.temp.value
                 if (tempValue != null) {
                     outsideTempText = "${tempValue}°C"
                     AdvancedPrefs.saveOutsideTemp(context, tempValue)
+                } else {
+                    outsideTempText = "--"
                 }
-                engineRpmText = when {
-                    signals.rpm.value == null -> "未上报"
-                    signals.rpm.isLive -> "${signals.rpm.value!!.toInt()} rpm"
-                    else -> "${signals.rpm.value!!.toInt()} rpm（静态）"
-                }
-                statusLine = "已连接 · 设备 ${signals.devName.ifBlank { "-" }}"
-                message = ""
+                engineRpmText = formatRpm(signals.rpm)
             }
         }
     }
 
     LaunchedEffect(Unit) {
-        val fetched = withContext(Dispatchers.IO) {
-            runCatching {
-                AdvancedApi(AdvancedPrefs.baseUrl(context), null)
-                    .authPolicy()
-                    .optBoolean("login_required", true)
-            }
-        }
-        fetched.onSuccess {
-            loginRequired = it
-            AdvancedPrefs.saveLoginRequired(context, it)
-        }.onFailure {
-            if (loginRequired == null) loginRequired = true
-        }
-        policyReady = true
-    }
-    LaunchedEffect(policyReady, loginRequired, loggedIn) {
-        if (!policyReady) return@LaunchedEffect
-        val canEnter = loginRequired == false || (loginRequired == true && loggedIn)
-        if (canEnter) {
-            refreshStatus()
-        } else {
-            message = ""
-        }
+        refreshStatus()
     }
     LaunchedEffect(backgroundEnabled) {
         while (backgroundEnabled) {
@@ -273,6 +227,67 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
             delay(2000)
         }
     }
+    // 高级页车况实时刷新：每 5 秒轮询一次最新转速并更新显示
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5000)
+            val rpmSignal = withContext(Dispatchers.IO) {
+                runCatching { CarSignals.readEngineRpmSignal(context) }.getOrNull()
+            }
+            if (rpmSignal != null) engineRpmText = formatRpm(rpmSignal)
+        }
+    }
+
+    // 打开应用选择弹窗时加载用户级应用列表
+    LaunchedEffect(pickerMode) {
+        if (pickerMode != null) {
+            userAppsLoaded = false
+            userApps = withContext(Dispatchers.IO) {
+                runCatching { WheelCustomApp.listUserApps(context) }.getOrDefault(emptyList())
+            }
+            userAppsLoaded = true
+        }
+    }
+
+    pickerMode?.let { mode ->
+        val pickerSelected = if (mode == "autostart") {
+            autoStartRules.getOrNull(autoPickerIndex)?.packageName.orEmpty()
+        } else customAppPackage
+        AppPickerDialog(
+            apps = userApps,
+            loaded = userAppsLoaded,
+            selectedPackage = pickerSelected,
+            title = if (mode == "autostart") "选择自启动应用" else "选择 *键映射应用",
+            subtitle = if (mode == "autostart") "仅显示用户安装的应用；开机自动打开该应用"
+            else "仅显示用户安装的应用；选择后按方向盘 *键打开该应用",
+            onSelect = { app ->
+                if (mode == "autostart") {
+                    val idx = autoPickerIndex
+                    if (idx in autoStartRules.indices) {
+                        autoStartRules = autoStartRules.toMutableList().also {
+                            it[idx] = it[idx].copy(packageName = app.packageName, label = app.label)
+                        }
+                        persistAutoStart()
+                        message = "自启动应用已设为：${app.label}"
+                    }
+                } else {
+                    customAppPackage = app.packageName
+                    customAppLabel = app.label
+                    customForwardEnabled = true
+                    customTarget = "pkg:${app.packageName}"
+                    AdvancedPrefs.saveCustomApp(context, app.packageName, app.label)
+                    persistWheel()
+                    message = "*键映射已设为：${app.label}（按方向盘 *键打开）"
+                }
+                pickerMode = null
+                autoPickerIndex = -1
+            },
+            onDismiss = {
+                pickerMode = null
+                autoPickerIndex = -1
+            },
+        )
+    }
 
     Column(
         modifier = modifier
@@ -281,201 +296,115 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp),
     ) {
         CompactPageHeader(title = "高级")
-        val policyLoading = !policyReady || loginRequired == null
-        val needLogin = loginRequired == true && !loggedIn
-        // 操作结果固定在标题下方显示：以前放在列表末尾，点上方按钮后要滚到底才看得到，像是"没保存/没反应"
-        if (!policyLoading && !needLogin && message.isNotBlank()) {
+        // 本地模式：不再显示登录界面/账号卡片，所有功能在本机直接读取与执行
+        if (message.isNotBlank()) {
             StatusBanner(message, error = isErrorText(message))
             Spacer(Modifier.height(6.dp))
         }
-        if (policyLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    "正在连接服务…",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else if (needLogin) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                item {
-                    LoginPanel(
-                        baseUrl = baseUrl,
-                        onBaseUrlChange = { baseUrl = it },
-                        username = username,
-                        onUsernameChange = { username = it },
-                        password = password,
-                        onPasswordChange = { password = it },
-                        busy = busy,
-                        error = message,
-                        onLogin = {
-                            if (busy) return@LoginPanel
-                            scope.launch {
-                                busy = true
-                                message = ""
-                                val res = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        AdvancedPrefs.setBaseUrl(context, baseUrl.trim())
-                                        val json = AdvancedApi(baseUrl.trim(), null).login(username.trim(), password)
-                                        AdvancedPrefs.saveSession(
-                                            context,
-                                            username.trim(),
-                                            json.optString("access_token"),
-                                            json.optLong("expires_in", 28800),
-                                        )
-                                        true
-                                    }
-                                }
-                                busy = false
-                                val err = res.exceptionOrNull()
-                                if (err != null) {
-                                    message = "登录失败：${friendlyError(err)}"
-                                } else {
-                                    password = ""
-                                    message = ""
-                                    statusLine = "正在同步…"
-                                    loggedIn = true
-                                }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item { SectionTitle(code = "01", title = "方向盘", caption = "媒体键 · 快捷键") }
+            item {
+                SectionCard("媒体键与快捷键") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AdvButton("上一首", {
+                            runAction("上一首") {
+                                val channel = MediaKeyDispatcher.dispatchFromUi(context, "previous")
+                                "上一首：${channel.ifBlank { "已执行" }}"
                             }
-                        },
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 2.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (loginRequired == true) {
-                    item {
-                        AccountCard(
-                            username = AdvancedPrefs.username(context),
-                            baseUrl = baseUrl,
-                            status = statusLine,
-                            busy = busy,
-                            onRefresh = { refreshStatus() },
-                            onLogout = {
-                                AdvancedPrefs.clearSession(context)
-                                loggedIn = false
-                                password = ""
-                                message = ""
-                                statusLine = ""
-                            },
-                        )
+                        }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
+                        AdvButton("下一首", {
+                            runAction("下一首") {
+                                val channel = MediaKeyDispatcher.dispatchFromUi(context, "next")
+                                "下一首：${channel.ifBlank { "已执行" }}"
+                            }
+                        }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
                     }
-                }
-                item { SectionTitle(code = "01", title = "方向盘", caption = "媒体键 · 快捷键") }
-                item {
-                    SectionCard("媒体键与快捷键") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AdvButton("上一首", {
-                                runAction("上一首") {
-                                    val res = api().wheelMedia("previous")
-                                    val channel = CarToolsExecutor.execute(context, res)
-                                    "上一首：${channel.ifBlank { "已下发" }}"
-                                }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                            AdvButton("下一首", {
-                                runAction("下一首") {
-                                    val res = api().wheelMedia("next")
-                                    val channel = CarToolsExecutor.execute(context, res)
-                                    "下一首：${channel.ifBlank { "已下发" }}"
-                                }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AdvButton("188 微信键", {
-                                runAction("188") {
-                                    val res = api().wheelShortcut(188)
-                                    CarToolsExecutor.execute(context, res)
-                                    "已触发 188 微信键"
-                                }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                            AdvButton("189 自定义键", {
-                                runAction("189") {
-                                    val res = api().wheelShortcut(189)
-                                    CarToolsExecutor.execute(context, res)
-                                    "已触发 189 自定义键"
-                                }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        SwitchRow("接管媒体键", mediaTakeover) {
-                            mediaTakeover = it
-                            persistWheel() // commit 写盘：advanced_panel.media_takeover
-                            MediaKeyDispatcher.resetDebounce()
-                            // 开 / 关都通知保活服务重新应用：开 → 注销旧接收器后再注册新的；关 → 注销接收器
-                            AdvancedKeepAliveService.start(context)
-                            WheelKeyAccessibilityService.requestResync()
-                            keyChannelOn = WheelKeyAccessibilityService.isEnabled(context)
-                            message = if (it) "媒体键接管已开启（已写盘并重新注册按键接收器）"
-                            else "媒体键接管已关闭（已写盘并注销按键接收器）"
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        // 车机只把自己的应用接在方向盘按键上，第三方播放器收不到按键，
-                        // 必须靠无障碍在系统层拦键（照车机匣 base.apk 的做法）。
-                        // 原「详情页 / 设置页 / 重新检测」三个按钮实测本车机无效（无系统无障碍设置页：
-                        // 详情页无 Activity 解析，设置页落到 frameworkpackagestubs 空壳），已删除。
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AdvButton("188 微信键", {
+                            runAction("188 微信键") {
+                                WheelCustomApp.triggerWeChatKey(context, "ui-button")
+                            }
+                        }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
+                        AdvButton("*键映射", {
+                            pickerMode = "custom"
+                        }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SwitchRow("接管媒体键", mediaTakeover) {
+                        mediaTakeover = it
+                        persistWheel() // commit 写盘：advanced_panel.media_takeover
+                        MediaKeyDispatcher.resetDebounce()
+                        // 开 / 关都通知保活服务重新应用：开 → 注销旧接收器后再注册新的；关 → 注销接收器
+                        AdvancedKeepAliveService.start(context)
+                        WheelKeyAccessibilityService.requestResync()
+                        keyChannelOn = WheelKeyAccessibilityService.isEnabled(context)
+                        message = if (it) "媒体键接管已开启（已写盘并重新注册按键接收器）"
+                        else "媒体键接管已关闭（已写盘并注销按键接收器）"
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    // 车机只把自己的应用接在方向盘按键上，第三方播放器收不到按键，
+                    // 必须靠无障碍在系统层拦键（照车机匣 base.apk 的做法）。
+                    // 原「详情页 / 设置页 / 重新检测」三个按钮实测本车机无效（无系统无障碍设置页：
+                    // 详情页无 Activity 解析，设置页落到 frameworkpackagestubs 空壳），已删除。
+                    Text(
+                        if (keyChannelOn) "按键通道：已开启" else "按键通道：未开启",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                        color = if (keyChannelOn) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Ranger 国产 游骑侠 专用功能",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SwitchRow("转发 *键映射", customForwardEnabled) {
+                        customForwardEnabled = it
+                        persistWheel()
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (keyChannelOn) "按键通道：已开启" else "按键通道：未开启",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                            color = if (keyChannelOn) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Ranger 国产 游骑侠 专用功能",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                            "*键映射",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        SwitchRow("转发 189 自定义键", customForwardEnabled) {
-                            customForwardEnabled = it
-                            persistWheel()
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "189 目标",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            AdvChip("座椅加热", customTarget == "seat_heat", {
-                                customTarget = "seat_heat"
-                                persistWheel()
-                            })
-                            AdvChip("旋转按钮", customTarget == "rotate", {
-                                customTarget = "rotate"
-                                persistWheel()
-                            })
-                        }
-                        Spacer(Modifier.height(7.dp))
-                        AdvButton("保存方向盘配置", {
-                            runAction("保存方向盘配置") {
-                                val body = JSONObject()
-                                    .put("media_takeover", mediaTakeover)
-                                    .put("forward_enabled", forwardEnabled)
-                                    .put("wechat_forward_enabled", AdvancedPrefs.wechatForwardEnabled(context))
-                                    .put("wechat_target", AdvancedPrefs.wechatTarget(context))
-                                    .put("custom_forward_enabled", customForwardEnabled)
-                                    .put("custom_target", customTarget)
-                                val res = api().putWheelConfig(body)
-                                CarToolsExecutor.execute(context, res)
-                                "方向盘配置已保存并下发本地"
-                            }
-                        }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
+                        AdvButton(
+                            "选择应用",
+                            { pickerMode = "custom" },
+                            enabled = !busy,
+                            compact = true,
+                            primary = false,
+                        )
+                        Text(
+                            "当前：${customAppLabel.ifBlank { "未选择" }}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                            fontWeight = if (customAppLabel.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                            color = if (customAppLabel.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
+                    Spacer(Modifier.height(7.dp))
+                    AdvButton("保存方向盘配置", {
+                        runAction("保存方向盘配置") {
+                            persistWheel()
+                            "方向盘配置已保存（本地）"
+                        }
+                    }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
                 }
+            }
 
-item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度 · 转速") }
+item { SectionTitle(code = "02", title = "座椅加热", caption = "转速 · 自动加热") }
                 item {
-                    SectionCard("联动规则") {
+                    SectionCard("转速联动") {
                         // 车况一行显示：室外温度 xx°  发动机转速 xxxx
                         Row(
                             modifier = Modifier
@@ -518,166 +447,138 @@ item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度
                             )
                         }
                         Spacer(Modifier.height(7.dp))
-                        if (seatRules.isEmpty()) {
-                            Text(
-                                "暂无变量等式：点下方「添加」新增一条（室外温度低于设定值 → 开启对应座椅加热挡位）",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(7.dp))
-                        }
-                        seatRules.forEachIndexed { idx, rule ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                            ) {
-                                // 标题行：变量等式 N + 开启开关
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "变量等式 ${idx + 1}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TouchSwitch(
-                                        checked = rule.enabled,
-                                        onCheckedChange = { on ->
-                                            persistSeatRules(seatRules.mapIndexed { i, r ->
-                                                if (i == idx) AdvancedPrefs.SeatHeatRule(r.temp, r.level, on) else r
-                                            })
-                                        },
-                                        compact = true,
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                // 室外温度 [输入框] °
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        "室外温度",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    CompactField(
-                                        label = "",
-                                        value = rule.temp,
-                                        onValueChange = { v ->
-                                            persistSeatRules(seatRules.mapIndexed { i, r ->
-                                                if (i == idx) AdvancedPrefs.SeatHeatRule(v, r.level, r.enabled) else r
-                                            })
-                                        },
-                                        placeholder = "如 10",
-                                        keyboardType = KeyboardType.Decimal,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        "°",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.height(5.dp))
-                                // 加热挡位 [1档][2档][3档] ... 删除
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        "加热挡位",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    (1..3).forEach { lv ->
-                                        AdvChip("${lv}档", rule.level == lv, {
-                                            persistSeatRules(seatRules.mapIndexed { i, r ->
-                                                if (i == idx) AdvancedPrefs.SeatHeatRule(r.temp, lv, r.enabled) else r
-                                            })
-                                        })
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    AdvChip("删除", false, {
-                                        persistSeatRules(seatRules.filterIndexed { i, _ -> i != idx })
-                                        message = "已删除变量等式 ${idx + 1}"
-                                    })
-                                }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "启动自动座椅加热",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    if (engineHeatEnabled) "启动自动开启座椅加热 ${engineHeatLevel} 档"
+                                    else "已关闭：不执行自动座椅加热",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
+                                    color = if (engineHeatEnabled) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            Spacer(Modifier.height(6.dp))
+                            TouchSwitch(
+                                checked = engineHeatEnabled,
+                                onCheckedChange = { on ->
+                                    engineHeatEnabled = on
+                                    persistSeatLink()
+                                    if (on) {
+                                        AdvancedKeepAliveService.start(context)
+                                        message = "座椅加热已开启：启动自动开启座椅加热 ${engineHeatLevel} 档"
+                                    } else {
+                                        message = "座椅加热已关闭，不执行"
+                                    }
+                                },
+                                compact = true,
+                            )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AdvButton("添加", {
-                                persistSeatRules(seatRules + AdvancedPrefs.SeatHeatRule("", 1, true))
-                                message = "已添加变量等式 ${seatRules.size}（已本地保存）"
-                            }, enabled = !busy, compact = true, modifier = Modifier.weight(1f))
-                            AdvButton("手动档位循环", {
-                                runAction("手动档位循环") {
-                                    // 直连 Visteon IHvacBinder：tx27 读档 → (display+1)%4 → tx26 写回（wire=display+1）
-                                    SeatHeat.cycle(context)
-                                }
-                            }, enabled = !busy, compact = true, primary = false, modifier = Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            "变量等式：室外温度低于设定值且开关开启时，车辆启动/车机通电后自动开启对应座椅加热挡位（车机执行链路稍后接入）。",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                item { SectionTitle(code = "03", title = "座舱联动", caption = "CabinLink") }
-                item {
-                    SectionCard("车窗与空调") {
-                        SwitchRow("开窗 → 关空调", openWindowCloseAc) {
-                            openWindowCloseAc = it
-                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                        }
-                        SwitchRow("关窗 → 开空调", closeWindowOpenAc) {
-                            closeWindowOpenAc = it
-                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                        }
-                        SwitchRow("开空调 → 关车窗", openAcCloseWindows) {
-                            openAcCloseWindows = it
-                            AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
-                        }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "保持",
+                                "联动车机座椅加热开关",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
                             )
-                            listOf(0, 10, 15, 20, 30, 45, 60).forEach { sec ->
-                                AdvChip("${sec}s", holdSeconds == sec, {
-                                    holdSeconds = sec
-                                    AdvancedPrefs.saveCabin(context, openWindowCloseAc, closeWindowOpenAc, openAcCloseWindows, holdSeconds)
+                            (1..3).forEach { lv ->
+                                AdvChip("${lv}档", engineHeatLevel == lv, {
+                                    engineHeatLevel = lv
+                                    persistSeatLink()
+                                    message = "座椅加热档位：${lv}档"
                                 })
                             }
                         }
-                        Spacer(Modifier.height(7.dp))
-                        AdvButton("保存座舱配置", {
-                            runAction("保存座舱配置") {
-                                val body = JSONObject()
-                                    .put("open_window_close_ac", openWindowCloseAc)
-                                    .put("close_window_open_ac", closeWindowOpenAc)
-                                    .put("open_ac_close_windows", openAcCloseWindows)
-                                    .put("hold_seconds", holdSeconds)
-                                val res = api().putCabinConfig(body)
-                                CarToolsExecutor.execute(context, res)
-                                "座舱配置已保存并下发本地"
-                            }
-                        }, enabled = !busy, compact = true, modifier = Modifier.fillMaxWidth())
                     }
                 }
-
+                item { SectionTitle(code = "03", title = "自启动", caption = "开机自动打开应用") }
+                item {
+                    SectionCard("自启动应用") {
+                        autoStartRules.forEachIndexed { idx, rule ->
+                            if (idx > 0) Spacer(Modifier.height(5.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AdvButton(
+                                    "选择应用",
+                                    {
+                                        autoPickerIndex = idx
+                                        pickerMode = "autostart"
+                                    },
+                                    enabled = !busy,
+                                    compact = true,
+                                    primary = false,
+                                )
+                                Text(
+                                    rule.label.ifBlank { rule.packageName.ifBlank { "未选择" } },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    fontWeight = if (rule.label.isBlank() && rule.packageName.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                                    color = if (rule.label.isBlank() && rule.packageName.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TouchSwitch(
+                                    checked = rule.enabled,
+                                    onCheckedChange = { on ->
+                                        autoStartRules = autoStartRules.toMutableList().also {
+                                            it[idx] = it[idx].copy(enabled = on)
+                                        }
+                                        persistAutoStart()
+                                        val name = rule.label.ifBlank { rule.packageName.ifBlank { "未选择应用" } }
+                                        message = if (on) "自启动已开启：$name" else "自启动已关闭：$name"
+                                    },
+                                    compact = true,
+                                )
+                                AdvButton(
+                                    "删除",
+                                    {
+                                        val removed = rule
+                                        autoStartRules = autoStartRules.toMutableList().also { it.removeAt(idx) }
+                                        persistAutoStart()
+                                        val name = removed.label.ifBlank { removed.packageName.ifBlank { "未选择应用" } }
+                                        message = "已删除自启动项：$name"
+                                    },
+                                    enabled = !busy,
+                                    compact = true,
+                                    primary = false,
+                                )
+                            }
+                        }
+                        if (autoStartRules.isNotEmpty()) Spacer(Modifier.height(6.dp))
+                        AdvButton(
+                            "添加",
+                            {
+                                autoStartRules = autoStartRules + AdvancedPrefs.AutoStartRule("", "", true)
+                                persistAutoStart()
+                                message = "已添加自启动项，请点击选择应用"
+                            },
+                            enabled = !busy,
+                            compact = true,
+                            primary = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 item { SectionTitle(code = "SYS", title = "后台保活", caption = "前台服务 · 看门狗") }
                 item {
                     SectionCard("后台运行") {
@@ -692,9 +593,35 @@ item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度
                                 message = "后台保活已关闭"
                             }
                         }
+                        Spacer(Modifier.height(3.dp))
+                        SwitchRow("HiCar", hiCarEnabled) {
+                            hiCarEnabled = it
+                            if (it) {
+                                app.pwhs.tv.advanced.HiCarBridge.enable(context)
+                                message = "HiCar 已开启"
+                            } else {
+                                app.pwhs.tv.advanced.HiCarBridge.disable(context)
+                                message = "HiCar 已关闭"
+                            }
+                            syncStatus = AdvancedPrefs.lastSyncStatus(context)
+                        }
+                        if (hiCarEnabled) {
+                            Spacer(Modifier.height(4.dp))
+                            AdvButton(
+                                "打开 HiCar 连接界面",
+                                {
+                                    app.pwhs.tv.advanced.HiCarBridge.openUi(context)
+                                    message = "已打开 HiCar 连接界面"
+                                },
+                                enabled = !busy,
+                                compact = true,
+                                primary = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         Spacer(Modifier.height(5.dp))
                         Text(
-                            "关闭界面后仍在后台运行：前台服务 + 10 分钟看门狗 + 开机自启。",
+                            "关闭界面后仍在后台运行：前台服务 + 10 分钟看门狗 + 开机自启。HiCar 开启后，方向盘媒体键优先转给已连接的 HiCar 手机，未连接时仍由本地媒体切换处理。",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -714,8 +641,6 @@ item { SectionTitle(code = "02", title = "座椅加热联动", caption = "温度
                             )
                         }
                     }
-                }
-
                 }
         }
     }
@@ -1180,6 +1105,121 @@ private fun AdvChip(
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
+    }
+}
+
+/** 应用选择弹窗：*键映射 / 自启动共用。 */
+@Composable
+private fun AppPickerDialog(
+    apps: List<WheelCustomApp.AppEntry>,
+    loaded: Boolean,
+    selectedPackage: String,
+    title: String,
+    subtitle: String,
+    onSelect: (WheelCustomApp.AppEntry) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 540.dp)
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(14.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 13.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            when {
+                !loaded -> Box(
+                    modifier = Modifier.fillMaxWidth().height(140.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "正在读取应用列表…",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                apps.isEmpty() -> Box(
+                    modifier = Modifier.fillMaxWidth().height(140.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "未找到用户安装的应用",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    items(apps, key = { it.packageName }) { app ->
+                        val selected = app.packageName == selectedPackage
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                )
+                                .clickable { onSelect(app) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    app.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    app.packageName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (selected) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "当前",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            AdvButton(
+                "取消",
+                onDismiss,
+                primary = false,
+                compact = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

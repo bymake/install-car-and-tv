@@ -23,7 +23,7 @@
     {
       "username": "admin",
       "password": "admin123",
-      "features": ["wheel_media", "wheel_shortcut", "cabin_link", "seat_heat"],
+      "features": ["wheel_media", "wheel_shortcut", "seat_heat"],
       "role": "admin"
     }
   ]

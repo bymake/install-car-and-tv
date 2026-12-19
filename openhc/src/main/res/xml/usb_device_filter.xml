@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    插线拉起：华为（厂商号 0x12D1 = 4817）、荣耀（0x339B = 13211）。
+    不限定产品号，覆盖 Mate 60 等新机型在 MTP / USB 网卡 / USB 调试等不同枚举状态下的产品号；
+    本车机内置 LTE 模块是 Quectel（0x2C7C），不会被此过滤器误拉起。
+-->
+<resources>
+    <usb-device vendor-id="4817" />
+    <usb-device vendor-id="13211" />
+</resources>

@@ -99,6 +99,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":openhc"))
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     testImplementation(libs.junit)

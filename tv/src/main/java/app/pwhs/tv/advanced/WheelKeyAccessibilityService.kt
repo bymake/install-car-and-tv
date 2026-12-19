@@ -111,7 +111,35 @@ class WheelKeyAccessibilityService : AccessibilityService() {
         Log.i(TAG, "按键事件 code=$code action=${event.action} repeat=${event.repeatCount} " +
             "name=${KeyEvent.keyCodeToString(code)}")
 
-        if (event.action != KeyEvent.ACTION_DOWN) return false
+        // 方向盘自定义键 189（KEYCODE_VIDEO_APP_2）：拦截并打开 189 映射里选定的用户 App。
+        // 触发时机照 base.apk InputWatchService：ACTION_UP 时执行，按下/抬起都消费掉。
+        if (code == KEY_CUSTOM_189) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                val msg = WheelCustomApp.triggerCustomKey(this, "a11y-key189")
+                Log.i(TAG, msg)
+                AdvancedPrefs.saveSyncStatus(this, msg)
+            }
+            return true
+        }
+
+        if (event.action != KeyEvent.ACTION_DOWN) {
+            // HiCar 开着时，先让 OpenHC 处理抬起（它的按下是转给 HiCar 手机的那次）；没转过就照旧不消费
+            if (HiCarBridge.isEnabled(this) && HiCarBridge.isMediaKeyCode(code) &&
+                HiCarBridge.onKeyEvent(event)
+            ) {
+                Log.i(TAG, "HiCar 接管方向盘媒体键抬起 code=$code")
+                return true
+            }
+            return false
+        }
+
+        // HiCar 开着：车机媒体键先交给内置 OpenHC 转给 HiCar 手机；未连接/不吃这个键则回落本地媒体切换
+        if (HiCarBridge.isEnabled(this) && HiCarBridge.isMediaKeyCode(code) && HiCarBridge.onKeyEvent(event)) {
+            Log.i(TAG, "HiCar 接管方向盘媒体键 code=$code")
+            AdvancedPrefs.saveSyncStatus(this, "HiCar 方向盘媒体键 code=$code")
+            return true
+        }
+
         if (!AdvancedPrefs.mediaTakeover(this)) return false
 
         val direction = when (code) {
@@ -140,6 +168,7 @@ class WheelKeyAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "CarTools"
+        private const val KEY_CUSTOM_189 = 189
         private const val DIRECTION_NEXT = "next"
         private const val DIRECTION_PREVIOUS = "previous"
 
@@ -210,6 +239,38 @@ class WheelKeyAccessibilityService : AccessibilityService() {
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
                 ).orEmpty().contains("${ctx.packageName}/")
             }.getOrDefault(false)
+        }
+
+        /**
+         * 尝试自动把本应用无障碍服务补进系统启用列表（需要 WRITE_SECURE_SETTINGS 权限，
+         * 调试版可用 `adb shell pm grant app.pwhs.universalinstaller android.permission.WRITE_SECURE_SETTINGS`
+         * 授权一次）。车机重启后系统可能清掉第三方无障碍开关，靠它自动恢复。
+         */
+        fun ensureEnabled(ctx: Context): Boolean {
+            if (isEnabled(ctx)) return true
+            val app = ctx.applicationContext
+            val comp = android.content.ComponentName(app, WheelKeyAccessibilityService::class.java)
+            val flat = comp.flattenToString()
+            val resolver = app.contentResolver
+            val cur = runCatching {
+                Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            }.getOrNull().orEmpty()
+            val parts = cur.split(':')
+                .filter { it.isNotBlank() && it != flat && it != "${app.packageName}/${WheelKeyAccessibilityService::class.java.name}" }
+                .toMutableList()
+            parts.add(flat)
+            val okString = runCatching {
+                Settings.Secure.putString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    parts.joinToString(":"),
+                )
+            }.getOrDefault(false)
+            val okInt = runCatching {
+                Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            }.getOrDefault(false)
+            Log.i(TAG, "自动补齐无障碍按键通道：putString=$okString putInt=$okInt")
+            return okString || okInt
         }
 
         /** 现场诊断：把系统无障碍的真实状态拼成一行文本，便于截图定位"开了保存不了"。 */
