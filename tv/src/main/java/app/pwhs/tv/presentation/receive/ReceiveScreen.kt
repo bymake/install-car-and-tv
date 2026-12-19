@@ -554,6 +554,10 @@ private fun ReceiveContent(
     Box(modifier = Modifier.fillMaxSize()) {
         if (pending != null) {
             // Hero Pending Card
+            // Portrait (compact) has far less vertical room: the headline + 32dp gap used to
+            // squeeze the card's Column so the action buttons were clamped to ~15dp tall and
+            // their labels clipped to nothing. Use compact title metrics there.
+            val compactPending = app.pwhs.tv.LocalTvCompactLayout.current
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -561,10 +565,10 @@ private fun ReceiveContent(
             ) {
                 Text(
                     stringResource(R.string.tv_receive_step3),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (compactPending) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 32.dp)
+                    modifier = Modifier.padding(bottom = if (compactPending) 12.dp else 32.dp)
                 )
                 
                 HeroPendingCard(
@@ -1220,20 +1224,36 @@ private fun HeroPendingCard(
                 )
             } else {
                 Box(
-                    Modifier.size(120.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+                    Modifier.size(if (compact) 72.dp else 120.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("APK", style = MaterialTheme.typography.displayMedium)
+                    Text("APK", style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displayMedium)
                 }
             }
             Spacer(Modifier.width(if (compact) 14.dp else 32.dp))
             Column(Modifier.weight(1f)) {
-                Text(meta?.appName ?: apk.fileName, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    meta?.appName ?: apk.fileName,
+                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (meta != null) {
-                    Text("${meta.packageName} · v${meta.versionName}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "${meta.packageName} · v${meta.versionName}",
+                        style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(formatSize(context, apk.sizeBytes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(32.dp))
+                Text(
+                    formatSize(context, apk.sizeBytes),
+                    style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(if (compact) 14.dp else 32.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp)) {
                     if (compact) {
                         TouchButton(

@@ -6,7 +6,7 @@
     <string name="tv_receive_installed_success">已安装 %s ✓</string>
     <string name="tv_receive_failed">失败：%s</string>
     <string name="tv_receive_install">安装</string>
-    <string name="tv_receive_dismiss">解雇</string>
+    <string name="tv_receive_dismiss">取消</string>
     <string name="tv_receive_allow_storage_title">允许访问存储</string>
     <string name="tv_receive_allow_storage_subtitle">列出此设备上已下载的 APK</string>
     <string name="tv_receive_no_apks">存储中未找到 APK 文件</string>
