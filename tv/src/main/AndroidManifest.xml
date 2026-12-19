@@ -28,6 +28,14 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!-- 车况直读（本机这三项均为 normal 级，清单声明即授予，无需运行时申请）。
+         CAR_EXTERIOR_ENVIRONMENT -> ENV_OUTSIDE_TEMPERATURE(0x11600703) 车外温度
+         CAR_POWERTRAIN           -> ENGINE_RPM(0x11600305) 发动机转速
+         CAR_INFO                 -> 车型/年款等基础信息 -->
+    <uses-permission android:name="android.car.permission.CAR_EXTERIOR_ENVIRONMENT" />
+    <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" />
+    <uses-permission android:name="android.car.permission.CAR_INFO" />
+
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
@@ -36,6 +44,7 @@
         android:required="false" />
 
     <application
+        android:name=".CarToolsApp"
         android:allowBackup="true"
         android:usesCleartextTraffic="true"
         android:banner="@drawable/banner"
@@ -81,6 +90,35 @@
         <receiver
             android:name=".advanced.AdvancedWatchdogReceiver"
             android:exported="false" />
+
+        <!-- 车机方向盘媒体键：车机按下上/下一曲时发 com.ts.cockpit.carplay.action.media，
+             由本接收器换算成 87/88 并按现场通道顺序派发给真正在放的播放器。 -->
+        <receiver
+            android:name=".advanced.WheelMediaReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.ts.cockpit.carplay.action.media" />
+                <action android:name="com.ts.cockpit.carplay.action.media.fast" />
+                <action android:name="com.ts.cockpit.carplay.action.sirikey" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 方向盘媒体键的主通道（照车机匣 base.apk）：无障碍按键过滤。
+             车机只把它自己的应用接在方向盘按键上，第三方播放器收不到 KeyEvent，
+             广播也只在 CarPlay 场景才发；靠无障碍在系统层拦键再自行派发。
+             需用户在设置→无障碍手动开启一次（无 root 无法自动授权）。 -->
+        <service
+            android:name=".advanced.WheelKeyAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/wheel_keys" />
+        </service>
 
         <!-- singleTop so "Open with" on an already-running app delivers to onNewIntent
              instead of stacking a second copy of the whole TV UI. -->

@@ -62,6 +62,16 @@ object AdvancedPrefs {
     /** 至少打开一个后台功能才拉起前台服务（对应 anyEnabled()）。 */
     fun anyEnabled(ctx: Context): Boolean = backgroundEnabled(ctx)
 
+    /**
+     * 服务是否需要常驻。
+     *
+     * 方向盘媒体键接管（默认开启）依赖进程内动态注册的接收器：
+     * 车机发的是隐式广播，清单里的静态接收器会被系统判为 Skipped，
+     * 只有进程活着才收得到。所以「接管媒体键」本身也必须把服务顶起来，
+     * 否则车机重启后没人注册接收器，方向盘按键就彻底失效。
+     */
+    fun keepAliveNeeded(ctx: Context): Boolean = backgroundEnabled(ctx) || mediaTakeover(ctx)
+
     // ---- 功能 6：方向盘 ----
     fun mediaTakeover(ctx: Context): Boolean = sp(ctx).getBoolean("media_takeover", true)
     fun forwardEnabled(ctx: Context): Boolean = sp(ctx).getBoolean("forward_enabled", false)

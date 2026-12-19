@@ -117,4 +117,7 @@
     <string name="tv_nav_install">Install</string>
     <string name="tv_nav_manage">Apps</string>
     <string name="tv_nav_settings">Settings</string>
+
+    <!-- 方向盘媒体键无障碍通道 -->
+    <string name="wheel_keys_description">方向盘上/下一曲按键交给本应用派发给正在播放的播放器（不读取界面内容）</string>
 </resources>

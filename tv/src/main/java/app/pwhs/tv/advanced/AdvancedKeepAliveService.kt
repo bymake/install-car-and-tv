@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -28,14 +30,15 @@ class AdvancedKeepAliveService : Service() {
     private lateinit var workerThread: HandlerThread
     private lateinit var handler: Handler
     private var lastNotificationText = ""
+    private var wheelReceiver: BroadcastReceiver? = null
 
     private val tick = object : Runnable {
         override fun run() {
-            if (!AdvancedPrefs.anyEnabled(this@AdvancedKeepAliveService)) {
+            if (!AdvancedPrefs.keepAliveNeeded(this@AdvancedKeepAliveService)) {
                 stopSelf()
                 return
             }
-            syncOnce()
+            if (AdvancedPrefs.backgroundEnabled(this@AdvancedKeepAliveService)) syncOnce()
             if (::handler.isInitialized) {
                 handler.postDelayed(this, SYNC_INTERVAL_MS)
             }
@@ -46,6 +49,7 @@ class AdvancedKeepAliveService : Service() {
         super.onCreate()
         createChannel()
         startForegroundCompat(buildNotification("后台保活运行中"))
+        registerWheelReceiver()
         workerThread = HandlerThread("advanced-keepalive").apply { start() }
         handler = Handler(workerThread.looper)
         scheduleWatchdog()
@@ -53,25 +57,63 @@ class AdvancedKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!AdvancedPrefs.anyEnabled(this)) {
+        if (!AdvancedPrefs.keepAliveNeeded(this)) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         startForegroundCompat(buildNotification(lastNotificationText.ifBlank { "后台保活运行中" }))
+        registerWheelReceiver()
         scheduleWatchdog()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        wheelReceiver?.let { runCatching { unregisterReceiver(it) } }
+        wheelReceiver = null
         if (::handler.isInitialized) handler.removeCallbacksAndMessages(null)
         if (::workerThread.isInitialized) workerThread.quitSafely()
         super.onDestroy()
     }
 
+    /**
+     * 把方向盘媒体键接收器挂到本服务进程上。
+     *
+     * 车机按键发的是隐式广播，清单(manifest)注册的接收器在后台态会被判 Skipped，
+     * 只有运行时注册才稳定收到；以前只有 Application.onCreate 里注册，
+     * 也就是「用户必须手动打开一次 APP」才生效，车机重启后按键就没反应。
+     */
+    private fun registerWheelReceiver() {
+        if (wheelReceiver != null) return
+        if (!AdvancedPrefs.mediaTakeover(this)) {
+            android.util.Log.i("CarTools", "媒体键接管已关闭，服务不注册按键接收器")
+            return
+        }
+        val receiver = WheelMediaReceiver()
+        val filter = IntentFilter().apply {
+            addAction(MediaKeyDispatcher.ACTION_CARPLAY_MEDIA)
+            addAction(MediaKeyDispatcher.ACTION_CARPLAY_MEDIA_FAST)
+            addAction(MediaKeyDispatcher.ACTION_CARPLAY_SIRIKEY)
+        }
+        runCatching {
+            registerReceiver(receiver, filter)
+            wheelReceiver = receiver
+            android.util.Log.i("CarTools", "方向盘媒体键接收器已在保活服务中注册")
+        }.onFailure {
+            android.util.Log.w("CarTools", "服务内注册媒体键接收器失败：${it.javaClass.simpleName}: ${it.message}")
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun syncOnce() {
+        // 先直读车况并落本地：即使云端连不上，高级页也能显示车机真实温度/转速
+        runCatching {
+            val temp = CarSignals.readOutsideTemperatureSignal(this)
+            temp.value?.let { AdvancedPrefs.saveOutsideTemp(this, it) }
+            CarSignals.readEngineRpmSignal(this)
+        }.onFailure { android.util.Log.w("CarTools", "车况直读失败：${it.message}") }
+
         val base = AdvancedPrefs.baseUrl(this)
         val token = AdvancedPrefs.token(this)
         try {

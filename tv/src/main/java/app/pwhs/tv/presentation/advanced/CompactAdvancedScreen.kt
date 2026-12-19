@@ -70,7 +70,9 @@ import androidx.tv.material3.Text
 import app.pwhs.tv.advanced.AdvancedApi
 import app.pwhs.tv.advanced.AdvancedKeepAliveService
 import app.pwhs.tv.advanced.AdvancedPrefs
+import app.pwhs.tv.advanced.CarSignals
 import app.pwhs.tv.advanced.CarToolsExecutor
+import app.pwhs.tv.advanced.WheelKeyAccessibilityService
 import app.pwhs.tv.ui.components.AppleButtonSurface
 import app.pwhs.tv.ui.components.CompactPageHeader
 import app.pwhs.tv.ui.components.TouchSwitch
@@ -86,6 +88,14 @@ import org.json.JSONObject
  * - 功能 6/7/9 控制入口，全部走本地 WebAPI
  * - 后台保活开关：前台服务 + 看门狗 + 开机自启
  */
+/** 一次刷新里从车机 VHAL 直读到的车况 + 云端联动配置。 */
+private data class LocalSignals(
+    val link: JSONObject,
+    val devName: String,
+    val temp: CarSignals.Signal,
+    val rpm: CarSignals.Signal,
+)
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
@@ -106,6 +116,8 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
 
     // 功能 6
     var mediaTakeover by remember { mutableStateOf(AdvancedPrefs.mediaTakeover(context)) }
+    var keyChannelOn by remember { mutableStateOf(WheelKeyAccessibilityService.isEnabled(context)) }
+    var keyDiag by remember { mutableStateOf(WheelKeyAccessibilityService.diagnose(context)) }
     val forwardEnabled by remember { mutableStateOf(AdvancedPrefs.forwardEnabled(context)) }
     var customForwardEnabled by remember { mutableStateOf(AdvancedPrefs.customForwardEnabled(context)) }
     var customTarget by remember { mutableStateOf(AdvancedPrefs.customTarget(context)) }
@@ -123,6 +135,8 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
     var tempThresholdText by remember { mutableStateOf(AdvancedPrefs.tempThreshold(context).toString()) }
     var tempReportText by remember { mutableStateOf("") }
     var outsideTempText by remember { mutableStateOf("--") }
+    var outsideTempSource by remember { mutableStateOf("") }
+    var engineRpmText by remember { mutableStateOf("--") }
     var linkReason by remember { mutableStateOf("") }
 
     // 后台保活
@@ -193,6 +207,9 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
             statusLine = "正在同步…"
             val result = withContext(Dispatchers.IO) {
                 runCatching {
+                    // 车机直读车况（VHAL: 车外温度 0x11600703 / 转速 0x11600305）
+                    val localTemp = CarSignals.readOutsideTemperatureSignal(context)
+                    val localRpm = CarSignals.readEngineRpmSignal(context)
                     val api = api()
                     // 远程 API 不接触车机：设备状态由本 APK 探测后上报；上报失败不影响配置拉取
                     runCatching { api.reportDeviceStatus(CarToolsExecutor.deviceStatus(context)) }
@@ -201,7 +218,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                     val device = api.deviceStatus().optJSONObject("device")
                     val devName = device?.optString("model").orEmpty()
                         .ifBlank { device?.optString("state").orEmpty() }
-                    link to devName
+                    LocalSignals(link, devName, localTemp, localRpm)
                 }
             }
             busy = false
@@ -210,9 +227,23 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                 statusLine = "连接异常"
                 message = "刷新失败：${friendlyError(err)}"
             } else {
-                val (link, devName) = result.getOrThrow()
-                applyLinkJson(link)
-                statusLine = "已连接 · 设备 ${devName.ifBlank { "-" }}"
+                val signals = result.getOrThrow()
+                applyLinkJson(signals.link)
+                // 车机直读优先：读到就显示实车温度，读不到才退回云端值
+                val tempValue = signals.temp.value
+                if (tempValue != null) {
+                    outsideTempText = "${tempValue}°C"
+                    outsideTempSource = if (signals.temp.isLive) "车机直读·实时" else "车机直读·静态"
+                    AdvancedPrefs.saveOutsideTemp(context, tempValue)
+                } else if (outsideTempText != "--") {
+                    outsideTempSource = "云端上报"
+                }
+                engineRpmText = when {
+                    signals.rpm.value == null -> "未上报"
+                    signals.rpm.isLive -> "${signals.rpm.value!!.toInt()} rpm"
+                    else -> "${signals.rpm.value!!.toInt()} rpm（静态）"
+                }
+                statusLine = "已连接 · 设备 ${signals.devName.ifBlank { "-" }}"
                 message = ""
             }
         }
@@ -247,6 +278,13 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
         while (backgroundEnabled) {
             syncStatus = AdvancedPrefs.lastSyncStatus(context)
             delay(3000)
+        }
+    }
+    // 从系统无障碍页返回后自动复核按键通道状态（用户点了"详情页/设置页"回来就能看到结果）
+    LaunchedEffect(Unit) {
+        while (true) {
+            keyChannelOn = WheelKeyAccessibilityService.isEnabled(context)
+            delay(2000)
         }
     }
 
@@ -381,7 +419,43 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                         SwitchRow("接管媒体键", mediaTakeover) {
                             mediaTakeover = it
                             persistWheel()
+                            if (it) AdvancedKeepAliveService.start(context)
                         }
+                        Spacer(Modifier.height(4.dp))
+                        // 车机只把自己的应用接在方向盘按键上，第三方播放器收不到按键，
+                        // 必须靠无障碍在系统层拦键（照车机匣 base.apk 的做法）。
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (keyChannelOn) "按键通道：已开启" else "按键通道：未开启",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                                color = if (keyChannelOn) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                            )
+                            AdvChip("详情页", !keyChannelOn, {
+                                WheelKeyAccessibilityService.openDetailSettings(context)
+                            })
+                            AdvChip("设置页", false, {
+                                WheelKeyAccessibilityService.openSettings(context)
+                            })
+                            AdvChip("重新检测", false, {
+                                keyChannelOn = WheelKeyAccessibilityService.isEnabled(context)
+                                keyDiag = WheelKeyAccessibilityService.diagnose(context)
+                            })
+                        }
+                        Text(
+                            "设置 → 无障碍 → 通用安装：允许后方向盘上/下一曲才能接管（无 root 必须手动开一次）。",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            keyDiag,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         SwitchRow("转发 189 自定义键", customForwardEnabled) {
                             customForwardEnabled = it
                             persistWheel()
@@ -491,6 +565,7 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                     when {
                                         linkReason.isNotBlank() -> linkReason
                                         outsideTempText == "--" -> "尚未获取到室外温度"
+                                        outsideTempSource.isNotBlank() -> "室外温度 · $outsideTempSource"
                                         else -> "当前室外温度"
                                     },
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
@@ -505,6 +580,40 @@ fun CompactAdvancedScreen(modifier: Modifier = Modifier) {
                                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = if (outsideTempText == "--")
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "发动机转速",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    "VHAL ENGINE_RPM 0x11600305",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                engineRpmText,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = if (engineRpmText == "--" || engineRpmText == "未上报")
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 else MaterialTheme.colorScheme.primary,
                             )

@@ -46,7 +46,7 @@ object CarToolsExecutor {
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             )
         }.getOrNull().orEmpty()
-        return JSONObject()
+        val json = JSONObject()
             .put("state", "device")
             .put("model", Build.MODEL.orEmpty())
             .put("android", Build.VERSION.RELEASE.orEmpty())
@@ -54,19 +54,17 @@ object CarToolsExecutor {
             // 本 App 内置 cartools
             .put("cartools_ready", true)
             .put("accessibility_services", accessibility)
+        // 车机直读的车外温度（读不到时为 null，交由云端沿用上一次上报值）
+        CarSignals.readOutsideTemperature(context)?.let { json.put("outside_temperature", it) }
+        return json
     }
 
+    /**
+     * 媒体键：按车机现场方案派发（网易云 IoT -> 活动媒体会话 -> MEDIA_BUTTON 广播），
+     * 与方向盘按键接收器走同一套通道，避免两处行为不一致。
+     */
     private fun sendMediaKey(context: Context, direction: String) {
-        val keyCode = when (direction) {
-            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
-            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-            else -> throw IOException("未知的媒体方向参数：$direction")
-        }
-        val audio = context.getSystemService(AudioManager::class.java)
-            ?: throw IOException("系统音频服务不可用")
-        val now = SystemClockProvider.now()
-        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        MediaKeyDispatcher.dispatch(context, direction)
     }
 
     private fun sendKeyEvent(key: Int) {
